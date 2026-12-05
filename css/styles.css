@@ -1,0 +1,237 @@
+/* BancoAlimentos Morelos - App Shell
+   Minimalista + alto contraste, mobile-first (anden de carga, poca luz) */
+
+:root {
+  --bg: #0a0f1c;
+  --surface: #131b2c;
+  --surface-2: #0d1422;
+  --text: #f2f6fb;
+  --muted: #98a5bb;
+  --primary: #38bdf8;
+  --primary-contrast: #06283a;
+  --success: #34d399;
+  --warning: #fbbf24;
+  --danger: #f87171;
+  --border: #22304a;
+  --radius: 14px;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  line-height: 1.5;
+  padding-bottom: 2.5rem;
+}
+
+.hidden { display: none !important; }
+
+/* ---------- Header ---------- */
+.app-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.8rem 1rem;
+  background: rgba(10, 15, 28, 0.92);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--border);
+}
+
+.app-header h1 { font-size: 1rem; font-weight: 700; letter-spacing: 0.2px; }
+.app-subtitle { font-size: 0.72rem; color: var(--muted); margin-top: 0.1rem; }
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.7rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.badge::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.badge-online { background: rgba(52, 211, 153, 0.15); color: var(--success); }
+.badge-offline { background: rgba(248, 113, 113, 0.15); color: var(--danger); }
+
+/* ---------- Layout ---------- */
+.container { max-width: 640px; margin: 0 auto; padding: 1rem 0.9rem 2rem; }
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1rem;
+  margin-bottom: 0.9rem;
+}
+.card h2 { font-size: 0.92rem; font-weight: 700; margin-bottom: 0.8rem; color: var(--text); }
+
+/* ---------- Tabs (control segmentado) ---------- */
+.tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  padding: 4px;
+  border-radius: 12px;
+  margin-bottom: 1rem;
+}
+.tab-btn {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 0.82rem;
+  padding: 0.65rem 0.5rem;
+  border-radius: 9px;
+  cursor: pointer;
+  min-height: 44px;
+}
+.tab-btn.active { background: var(--primary); color: var(--primary-contrast); }
+
+/* ---------- Formulario ---------- */
+label { display: block; font-size: 0.78rem; font-weight: 600; color: var(--muted); margin: 0.85rem 0 0.3rem; }
+input, select {
+  width: 100%;
+  padding: 0.7rem 0.8rem;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 1rem;
+  font-family: inherit;
+  min-height: 44px;
+}
+input:focus, select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.2); }
+input::placeholder { color: var(--muted); }
+
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+
+/* ---------- Botones ---------- */
+.btn {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 0.9rem;
+  padding: 0.8rem;
+  border: none;
+  border-radius: 12px;
+  font-size: 1rem;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  color: var(--text);
+  background: rgba(148, 163, 184, 0.14);
+}
+.btn-primary { background: var(--primary); color: var(--primary-contrast); }
+.btn-secondary { background: rgba(148, 163, 184, 0.14); color: var(--text); border: 1px solid var(--border); }
+.btn-success { background: var(--success); color: #03251a; }
+.btn:active { transform: translateY(1px); }
+
+/* ---------- Cajas informativas ---------- */
+.banner-install {
+  background: rgba(56, 189, 248, 0.07);
+  border: 1px dashed rgba(56, 189, 248, 0.5);
+  border-radius: var(--radius);
+  padding: 0.9rem;
+  margin-bottom: 1rem;
+}
+.banner-install p { font-size: 0.85rem; }
+.banner-install .guia-ios { margin-top: 0.6rem; font-size: 0.8rem; color: var(--muted); }
+
+.prepermiso-box {
+  background: rgba(56, 189, 248, 0.06);
+  border: 1px dashed rgba(56, 189, 248, 0.45);
+  padding: 0.8rem;
+  border-radius: 12px;
+  margin-top: 0.85rem;
+}
+.prepermiso-box p { font-size: 0.85rem; }
+
+.semaforo-box {
+  margin-top: 0.85rem;
+  padding: 0.7rem 0.8rem;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+.semaforo-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--warning); flex-shrink: 0; }
+
+.checkbox-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  margin-top: 0.85rem;
+  background: rgba(148, 163, 184, 0.06);
+  border: 1px solid var(--border);
+  padding: 0.7rem;
+  border-radius: 10px;
+}
+.checkbox-box input { width: 20px; height: 20px; margin-top: 2px; accent-color: var(--primary); }
+.checkbox-box label { margin: 0; font-size: 0.85rem; font-weight: 500; color: var(--text); }
+
+/* ---------- Alertas ---------- */
+.alert {
+  margin-top: 0.75rem;
+  padding: 0.7rem 0.8rem;
+  border-radius: 10px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
+.alert-error { border-color: rgba(248, 113, 113, 0.5); background: rgba(248, 113, 113, 0.08); color: #fecaca; }
+.alert-ok { border-color: rgba(52, 211, 153, 0.5); background: rgba(52, 211, 153, 0.08); color: #a7f3d0; }
+.alert-info { border-color: rgba(56, 189, 248, 0.5); background: rgba(56, 189, 248, 0.08); color: #bae6fd; }
+
+/* ---------- Evidencia / video ---------- */
+#contenedor-video { margin-top: 0.6rem; }
+video, #preview-evidencia { width: 100%; border-radius: 12px; margin-top: 0.6rem; background: #000; border: 1px solid var(--border); }
+
+/* ---------- Lista de lotes ---------- */
+.lotes-list { list-style: none; margin-bottom: 0.7rem; }
+.lotes-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.65rem 0.7rem;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--primary);
+  border-radius: 8px;
+  margin-bottom: 0.45rem;
+  font-size: 0.85rem;
+}
+
+.resumen-pesos { margin-top: 0.7rem; font-size: 0.85rem; color: var(--muted); }
+.resumen-pesos strong { color: var(--text); }
+
+/* ---------- Tablero ---------- */
+#contenedor-tablero p { font-size: 0.9rem; color: var(--muted); }
+
+/* ---------- Footer ---------- */
+.app-footer { text-align: center; font-size: 0.72rem; color: var(--muted); padding: 1.5rem 0.5rem 0; }
+
+/* ---------- Accesibilidad ---------- */
+:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+input[type='date'] { color-scheme: dark; }

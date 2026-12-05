@@ -1,0 +1,27 @@
+[
+  {
+    "idCategoria": "lacteos",
+    "nombreCategoria": "Lácteos y Derivados",
+    "requiereRefrigeracion": true
+  },
+  {
+    "idCategoria": "carnicos",
+    "nombreCategoria": "Cárnicos y Embutidos",
+    "requiereRefrigeracion": true
+  },
+  {
+    "idCategoria": "frutas_verduras",
+    "nombreCategoria": "Frutas y Verduras",
+    "requiereRefrigeracion": false
+  },
+  {
+    "idCategoria": "panaderia",
+    "nombreCategoria": "Panadería y Tortillería",
+    "requiereRefrigeracion": false
+  },
+  {
+    "idCategoria": "abarrotes",
+    "nombreCategoria": "Abarrotes Secos",
+    "requiereRefrigeracion": false
+  }
+]

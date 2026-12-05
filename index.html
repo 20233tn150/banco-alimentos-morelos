@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#0a0f1c">
+  <meta name="description" content="Plataforma PWA offline-first para la trazabilidad de recolección perecedera y el control de mermas en bancos de alimentos.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>BancoAlimentos Morelos</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
+  <link rel="stylesheet" href="./css/styles.css">
+</head>
+<body>
+  <header class="app-header">
+    <div>
+      <h1>BancoAlimentos Morelos</h1>
+      <p class="app-subtitle">Trazabilidad de recolección y control de mermas</p>
+    </div>
+    <div id="status-conexion" class="badge badge-online">En línea</div>
+  </header>
+
+  <!-- Banner de Instalación (Android / iOS) -->
+  <section id="banner-instalacion" class="card banner-install hidden">
+    <p id="texto-instalacion">Instala esta app para trabajar sin señal en andenes de carga.</p>
+    <button id="btn-instalar-pwa" class="btn btn-primary hidden">Instalar App</button>
+    <div id="guia-ios" class="hidden">
+      <p>En iPhone/Safari: pulsa <strong>Compartir</strong> y luego <strong>"Agregar a inicio"</strong>.</p>
+    </div>
+  </section>
+
+  <main class="container">
+    <!-- Navegación de Vistas -->
+    <nav class="tabs">
+      <button class="tab-btn active" data-view="vista-recoleccion">1. Andén / Lotes</button>
+      <button class="tab-btn" data-view="vista-tablero">2. Tablero Acopio</button>
+    </nav>
+
+    <!-- VISTA 1: OPERACIÓN EN ANDÉN -->
+    <section id="vista-recoleccion" class="view active">
+      <div class="card">
+        <h2>Inicio de Recolección</h2>
+        <label for="select-recolector">Unidad / Recolector</label>
+        <select id="select-recolector"></select>
+
+        <label for="select-sucursal">Cadena y Sucursal</label>
+        <select id="select-sucursal"></select>
+
+        <!-- Tarjeta Pre-Permiso GPS (RN-01) -->
+        <div id="prepermiso-gps" class="prepermiso-box">
+          <p><strong>Validación de Andén:</strong> Necesitamos tu ubicación GPS para comprobar la llegada a la sucursal (tolerancia 150m).</p>
+          <button type="button" id="btn-validar-gps" class="btn btn-secondary">Validar Ubicación en Andén</button>
+        </div>
+        <div id="resultado-gps" class="alert hidden"></div>
+
+        <div id="campo-justificacion-gps" class="hidden">
+          <label for="input-justificacion">Justificación o Folio Físico de Acceso (Plan B):</label>
+          <input type="text" id="input-justificacion" placeholder="Ej. Andén subterráneo - Folio #4821">
+        </div>
+      </div>
+
+      <!-- Captura de Lotes (RN-02, RN-03, RN-04) -->
+      <div class="card">
+        <h2>Captura de Lote Perecedero</h2>
+        <form id="form-lote">
+          <label for="select-categoria">Categoría</label>
+          <select id="select-categoria"></select>
+
+          <label for="input-descripcion">Descripción del Producto</label>
+          <input type="text" id="input-descripcion" required placeholder="Ej. Yogur natural 1L">
+
+          <div class="grid-2">
+            <div>
+              <label for="input-cajas">Cajas</label>
+              <input type="number" id="input-cajas" min="1" value="1" required>
+            </div>
+            <div>
+              <label for="input-caducidad">Fecha Caducidad</label>
+              <input type="date" id="input-caducidad" required>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div>
+              <label for="input-peso-bruto">Peso Bruto (kg)</label>
+              <input type="number" id="input-peso-bruto" step="0.1" min="0" required>
+            </div>
+            <div>
+              <label for="input-peso-merma">Peso Merma (kg)</label>
+              <input type="number" id="input-peso-merma" step="0.1" min="0" value="0" required>
+            </div>
+          </div>
+
+          <div id="alerta-semaforo" class="semaforo-box"><span class="semaforo-dot"></span><span>Semáforo sanitario: Pendiente</span></div>
+
+          <div id="box-cadena-frio" class="checkbox-box hidden">
+            <input type="checkbox" id="check-cadena-frio">
+            <label for="check-cadena-frio">Confirmo temperatura óptima de transporte (Cadena de Frío)</label>
+          </div>
+
+          <button type="submit" class="btn btn-primary">Agregar Lote al Manifiesto</button>
+        </form>
+      </div>
+
+      <!-- Lista de Lotes y Cierre (RN-05, RN-06, RN-07) -->
+      <div class="card">
+        <h2>Lotes en Carga</h2>
+        <ul id="lista-lotes" class="lotes-list"></ul>
+        <p id="resumen-pesos"><strong>Bruto:</strong> 0 kg | <strong>Merma:</strong> 0 kg | <strong>Neto Apto:</strong> 0 kg</p>
+
+        <!-- Pre-Permiso Cámara (RN-05 y RN-06) -->
+        <div id="seccion-camara" class="prepermiso-box">
+          <p><strong>Evidencia Fotográfica:</strong> Obligatoria si merma &gt; 15% o entrega en 0 kg.</p>
+          <button type="button" id="btn-abrir-camara" class="btn btn-secondary">Activar Cámara</button>
+          <div id="contenedor-video" class="hidden">
+            <video id="video-evidencia" autoplay playsinline muted></video>
+            <button type="button" id="btn-capturar-foto" class="btn btn-primary">Tomar Foto (Comprimir 800px)</button>
+          </div>
+          <img id="preview-evidencia" class="hidden" alt="Evidencia comprimida">
+        </div>
+
+        <button type="button" id="btn-cerrar-manifiesto" class="btn btn-success">Cerrar y Firmar Manifiesto</button>
+      </div>
+    </section>
+
+    <!-- VISTA 2: TABLERO DE ACOPIO (Integrante 4) -->
+    <section id="vista-tablero" class="view hidden">
+      <div class="card">
+        <h2>Consolidado de Acopio y Outbox</h2>
+        <div id="contenedor-tablero">
+          <p>Cargando métricas de acopio...</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="app-footer">BancoAlimentos Morelos · Banco de Alimentos Morelos</footer>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
