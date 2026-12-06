@@ -1,27 +1,7 @@
 [
-  {
-    "idCategoria": "lacteos",
-    "nombreCategoria": "Lácteos y Derivados",
-    "requiereRefrigeracion": true
-  },
-  {
-    "idCategoria": "carnicos",
-    "nombreCategoria": "Cárnicos y Embutidos",
-    "requiereRefrigeracion": true
-  },
-  {
-    "idCategoria": "frutas_verduras",
-    "nombreCategoria": "Frutas y Verduras",
-    "requiereRefrigeracion": false
-  },
-  {
-    "idCategoria": "panaderia",
-    "nombreCategoria": "Panadería y Tortillería",
-    "requiereRefrigeracion": false
-  },
-  {
-    "idCategoria": "abarrotes",
-    "nombreCategoria": "Abarrotes Secos",
-    "requiereRefrigeracion": false
-  }
+  { "idCategoria": "lacteos", "nombreCategoria": "Lácteos y Derivados", "diasMinimosVigencia": 3, "requiereRefrigeracion": true },
+  { "idCategoria": "carnicos", "nombreCategoria": "Cárnicos y Embutidos", "diasMinimosVigencia": 3, "requiereRefrigeracion": true },
+  { "idCategoria": "frutas_verduras", "nombreCategoria": "Frutas y Verduras", "diasMinimosVigencia": 3, "requiereRefrigeracion": false },
+  { "idCategoria": "panaderia", "nombreCategoria": "Panadería y Tortillería", "diasMinimosVigencia": 3, "requiereRefrigeracion": false },
+  { "idCategoria": "abarrotes", "nombreCategoria": "Abarrotes Secos", "diasMinimosVigencia": 3, "requiereRefrigeracion": false }
 ]
