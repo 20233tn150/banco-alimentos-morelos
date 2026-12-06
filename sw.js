@@ -122,6 +122,112 @@ function aplicarFIFO(cache) {
 }
 
 // =========================================================================
-// INTEGRANTE 3: Implementar aquí self.addEventListener('sync', ...)
-// y notificación postMessage({ tipo: 'SYNC_COMPLETADO', folio })
+// INTEGRANTE 3: Background Sync (tag 'sync-manifiestos')
+// Lee manifiestos 'pendiente' de IndexedDB, los envía a la API (o mock),
+// los marca 'sincronizado' y avisa a la UI con postMessage.
 // =========================================================================
+
+const SYNC_TAG = 'sync-manifiestos';
+const DB_NAME_SYNC = 'BancoAlimentosMorelosDB';
+const STORE_OUTBOX = 'outbox_donaciones';
+const API_MANIFIESTOS_URL = null; // Poner la URL real cuando exista backend; null = mock
+const MOCK_LATENCIA_MS = 500;
+
+let sincronizacionEnCurso = null; // evita ejecuciones simultáneas (sync + fallback online)
+
+self.addEventListener('sync', (event) => {
+  if (event.tag === SYNC_TAG) {
+    event.waitUntil(sincronizarPendientes());
+  }
+});
+
+// Fallback iOS/Safari: sync-helper.js envía este mensaje al volver 'online'
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.tipo === 'SYNC_MANUAL') {
+    event.waitUntil(sincronizarPendientes());
+  }
+});
+
+function sincronizarPendientes() {
+  if (sincronizacionEnCurso) return sincronizacionEnCurso;
+  sincronizacionEnCurso = abrirDBSync()
+    .then((db) => leerPendientes(db).then((pendientes) => {
+      // Secuencial: si uno falla se rechaza y el navegador reintenta el sync
+      return pendientes.reduce(
+        (cadena, manifiesto) => cadena.then(() => procesarManifiesto(db, manifiesto)),
+        Promise.resolve()
+      ).then(() => db.close());
+    }))
+    .then(
+      () => { sincronizacionEnCurso = null; },
+      (err) => { sincronizacionEnCurso = null; throw err; }
+    );
+  return sincronizacionEnCurso;
+}
+
+function procesarManifiesto(db, manifiesto) {
+  return enviarManifiesto(manifiesto)
+    .then(() => marcarSincronizado(db, manifiesto.folioDonacion))
+    .then(() => notificarClientes(manifiesto.folioDonacion));
+}
+
+function enviarManifiesto(manifiesto) {
+  if (!API_MANIFIESTOS_URL) {
+    return new Promise((resolve) => setTimeout(resolve, MOCK_LATENCIA_MS));
+  }
+  return fetch(API_MANIFIESTOS_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(manifiesto)
+  }).then((resp) => {
+    if (!resp.ok) throw new Error('API respondió ' + resp.status);
+  });
+}
+
+function abrirDBSync() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME_SYNC); // sin versión: usa la existente
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+function leerPendientes(db) {
+  return new Promise((resolve, reject) => {
+    if (!db.objectStoreNames.contains(STORE_OUTBOX)) {
+      resolve([]);
+      return;
+    }
+    const req = db.transaction(STORE_OUTBOX, 'readonly')
+      .objectStore(STORE_OUTBOX)
+      .index('estatusSync')
+      .getAll('pendiente');
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+function marcarSincronizado(db, folio) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_OUTBOX, 'readwrite');
+    const store = tx.objectStore(STORE_OUTBOX);
+    const getReq = store.get(folio);
+    getReq.onsuccess = () => {
+      const actual = getReq.result;
+      if (actual && actual.estatusSync === 'pendiente') {
+        actual.estatusSync = 'sincronizado';
+        store.put(actual);
+      }
+    };
+    tx.oncomplete = () => resolve(true);
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
+function notificarClientes(folio) {
+  return self.clients.matchAll({ includeUncontrolled: true, type: 'window' })
+    .then((clientes) => {
+      clientes.forEach((c) => c.postMessage({ tipo: 'SYNC_COMPLETADO', folio }));
+    });
+}
