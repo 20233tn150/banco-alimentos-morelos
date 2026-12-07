@@ -1,7 +1,7 @@
 // Service Worker - BancoAlimentos Morelos
 // RESTRICCIÓN: Cero async/await. Solo Promises (.then / .catch).
 
-const CACHE_APP_SHELL = 'bam-shell-v8';
+const CACHE_APP_SHELL = 'bam-shell-v9';
 const CACHE_CATALOGOS = 'bam-catalogos-v3';
 const CACHE_MANIFIESTOS = 'bam-manifiestos-v1';
 
@@ -82,10 +82,11 @@ function cacheFirstConTTL(request) {
           return cachedResponse;
         }
       }
-      return fetch(request)
+      // TTL vencido o sin caché: se revalida con el servidor (sin usar la caché HTTP del navegador)
+      return fetch(request, { cache: 'no-cache' })
         .then((networkResponse) => {
           const headers = new Headers(networkResponse.headers);
-          headers.append('x-sw-timestamp', Date.now().toString());
+          headers.set('x-sw-timestamp', Date.now().toString());
           return networkResponse.clone().blob().then((body) => {
             const responseConTimestamp = new Response(body, {
               status: networkResponse.status,
