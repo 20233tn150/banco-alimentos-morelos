@@ -252,6 +252,14 @@ function configurarFormularioLote() {
       alertaValidacion.textContent = validacion.errores.join(' ');
       return;
     }
+
+    const pesos = calcularPesoNeto(lote.pesoBrutoKg, lote.pesoMermaKg, semaforo.estado);
+    if (!pesos.valido) {
+      alertaValidacion.classList.remove('hidden');
+      alertaValidacion.textContent = pesos.error;
+      return;
+    }
+
     alertaValidacion.classList.add('hidden');
 
     lotesEnCarga.push({
