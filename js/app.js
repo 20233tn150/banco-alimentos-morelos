@@ -1,7 +1,7 @@
 // ORQUESTADOR PRINCIPAL - Registro de SW, Instalabilidad, Navegación, GPS, Cámara, Lotes y Sincronización (Integrante 1 + Equipo)
 // RESTRICCIÓN: Cero async/await. Solo Promises (.then / .catch / Promise.all).
 
-import { guardarManifiesto, obtenerManifiestosPorEstado, actualizarEstadoSync } from './db-helper.js';
+import { initDB, guardarCatalogo, obtenerCatalogo, STORES, guardarManifiesto, obtenerManifiestosPorEstado, actualizarEstadoSync } from './db-helper.js';
 import { validarLlegadaAnden } from './geo-helper.js';
 import { iniciarCamara, capturarYComprimir } from './camera-helper.js';
 import { encolarSincronizacion } from './sync-helper.js';
@@ -362,15 +362,28 @@ function generarFolio() {
 }
 
 function cargarCatalogosIniciales() {
-  Promise.all([
-    fetch('./data/recolectores.json').then((r) => r.json()),
-    fetch('./data/cadenas.json').then((r) => r.json()),
-    fetch('./data/categorias.json').then((r) => r.json())
-  ])
-    .then(([recolectores, cadenas, categorias]) => {
+  // Flujo: initDB -> fetch de catalogos -> guardar en IndexedDB -> leer de IndexedDB -> poblar selects.
+  return initDB()
+    .then(() => Promise.all([
+      fetch('./data/cadenas.json').then((respuesta) => respuesta.json()),
+      fetch('./data/categorias.json').then((respuesta) => respuesta.json())
+    ]))
+    .then((respuestas) => {
+      return Promise.all([
+        guardarCatalogo(STORES.CADENAS, respuestas[0]),
+        guardarCatalogo(STORES.CATEGORIAS, respuestas[1])
+      ]);
+    })
+    .then(() => Promise.all([
+      obtenerCatalogo(STORES.CADENAS),
+      obtenerCatalogo(STORES.CATEGORIAS)
+    ]))
+    .then(([cadenas, categorias]) => {
       const selRec = document.getElementById('select-recolector');
-      recolectores.forEach((r) => {
-        selRec.innerHTML += `<option value="${r.idRecolector}">${r.nombreCompleto} - ${r.numeroUnidad}</option>`;
+      fetch('./data/recolectores.json').then((r) => r.json()).then((recolectores) => {
+        recolectores.forEach((recolector) => {
+          selRec.innerHTML += `<option value="${recolector.idRecolector}">${recolector.nombreCompleto} - ${recolector.numeroUnidad}</option>`;
+        });
       });
 
       const selSuc = document.getElementById('select-sucursal');
