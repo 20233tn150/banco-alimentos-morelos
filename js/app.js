@@ -165,9 +165,9 @@ function configurarNavegacion() {
 
 function cargarCatalogosIniciales() {
   return Promise.all([
-    fetch('./data/recolectores.json').then((r) => r.json()),
-    fetch('./data/cadenas.json').then((r) => r.json()),
-    fetch('./data/categorias.json').then((r) => r.json())
+    fetch('./data/recolectores.json', { cache: 'no-cache' }).then((r) => r.json()),
+    fetch('./data/cadenas.json', { cache: 'no-cache' }).then((r) => r.json()),
+    fetch('./data/categorias.json', { cache: 'no-cache' }).then((r) => r.json())
   ])
     .then(([recolectores, cadenas, categorias]) => {
       const selRec = document.getElementById('select-recolector');
@@ -638,6 +638,7 @@ function manejarCapturarFoto() {
         contenedor.classList.add('hidden');
       }
       mostrarMensajeCamara('Evidencia capturada y comprimida a 800 px.');
+      actualizarAvisoEvidencia();
     })
     .catch(function (error) {
       console.warn('[Negocio] No se pudo capturar la foto:', error);
@@ -801,7 +802,14 @@ function manejarAgregarLote(event) {
   }
   actualizarVistaCategoria();
   actualizarSemaforoVistaPrevia();
-  mostrarAlertaLote('Lote agregado al manifiesto ' + manifiesto.folioDonacion + '.', 'ok');
+  const avisoFoto = requiereEvidenciaFoto(manifiesto);
+  mostrarAlertaLote(
+    'Lote agregado al manifiesto ' + manifiesto.folioDonacion + '.' +
+      (avisoFoto.obligatoria && !obtenerEvidenciaActual()
+        ? ' Atención: ' + avisoFoto.motivo + ' Se pedirá foto al cerrar.'
+        : ''),
+    'ok'
+  );
 
   persistirManifiesto().then(function () {
     actualizarTablero();
@@ -885,6 +893,43 @@ function actualizarResumenPesos() {
     'Bruto: ' + redondearKg(datos.totalBrutoKg) + ' kg | ' +
     'Merma: ' + redondearKg(datos.totalMermaKg) + ' kg | ' +
     'Neto Apto: ' + redondearKg(datos.totalAprovechableKg) + ' kg';
+
+  actualizarAvisoEvidencia();
+}
+
+/**
+ * RN-05 visual: en cuanto el manifiesto requiere foto (merma > 15% del bruto
+ * o 0 kg aprovechables) se avisa en la tarjeta de cámara, antes del cierre.
+ */
+function actualizarAvisoEvidencia() {
+  const seccion = document.getElementById('seccion-camara');
+  if (!seccion) {
+    return;
+  }
+
+  let aviso = document.getElementById('aviso-evidencia');
+  const lotes = manifiestoEnCurso && Array.isArray(manifiestoEnCurso.lotes) ? manifiestoEnCurso.lotes : [];
+  const evidencia = lotes.length > 0 ? requiereEvidenciaFoto(manifiestoEnCurso) : { obligatoria: false };
+
+  if (!evidencia.obligatoria) {
+    if (aviso) {
+      aviso.remove();
+    }
+    return;
+  }
+
+  if (!aviso) {
+    aviso = document.createElement('div');
+    aviso.id = 'aviso-evidencia';
+    aviso.setAttribute('role', 'alert');
+    seccion.insertBefore(aviso, seccion.firstChild);
+  }
+
+  const tieneFoto = Boolean(obtenerEvidenciaActual());
+  aviso.className = 'alert ' + (tieneFoto ? 'alert-ok' : 'alert-error');
+  aviso.textContent = tieneFoto
+    ? 'Evidencia fotográfica capturada. Ya puedes cerrar el manifiesto.'
+    : 'Foto obligatoria antes de cerrar: ' + evidencia.motivo;
 }
 
 /**
