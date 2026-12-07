@@ -3,7 +3,7 @@
 
 const CACHE_APP_SHELL = 'bam-shell-v9';
 const CACHE_CATALOGOS = 'bam-catalogos-v3';
-const CACHE_MANIFIESTOS = 'bam-manifiestos-v1';
+const CACHE_MANIFIESTOS = 'bam-manifiestos-v2';
 
 const TTL_CATALOGOS_MS = 24 * 60 * 60 * 1000; // 24 horas
 const MAX_MANIFIESTOS_FIFO = 30;
@@ -108,12 +108,19 @@ function networkFirstConFIFO(request) {
       .then((networkResponse) => {
         // Sin backend (p. ej. GitHub Pages) la API responde 404: se trata como fallo de red
         if (!networkResponse.ok) throw new Error('API respondió ' + networkResponse.status);
-        cache.put(request, networkResponse.clone()).then(() => aplicarFIFO(cache));
-        return networkResponse;
+        return limitarRespuestaHistorial(networkResponse).then((respuesta) => {
+          return cache.put(request, respuesta.clone())
+            .then(() => aplicarFIFO(cache))
+            .then(() => respuesta)
+            .catch((err) => {
+              console.error('No se pudo actualizar el caché del historial:', err);
+              return respuesta;
+            });
+        });
       })
       .catch(() => {
         // Fallback: última respuesta en caché; si no existe, mock vacío.
-        // Se guarda bajo la URL consultada para mantener el historial con FIFO de 30.
+        // La respuesta consolidada ya se guardó recortada a 30 manifiestos.
         return cache.match(request, { ignoreSearch: true }).then((cacheada) => {
           const respuesta = cacheada || new Response(JSON.stringify({ manifiestos: [] }), {
             status: 200,
@@ -127,6 +134,60 @@ function networkFirstConFIFO(request) {
   });
 }
 
+// Recorta la respuesta consolidada a los 30 manifiestos más recientes.
+// La Cache API guarda respuestas completas, no registros sueltos, así que el
+// límite de 30 manifiestos se aplica al contenido que se cachea.
+function limitarRespuestaHistorial(networkResponse) {
+  return networkResponse.clone().json()
+    .then((datos) => {
+      const limitados = limitarManifiestos(datos);
+      if (!limitados) {
+        return networkResponse.clone();
+      }
+      return new Response(JSON.stringify(limitados), {
+        status: networkResponse.status,
+        statusText: networkResponse.statusText,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    })
+    .catch(() => networkResponse.clone());
+}
+
+function limitarManifiestos(datos) {
+  if (Array.isArray(datos)) {
+    if (datos.length <= MAX_MANIFIESTOS_FIFO) return null;
+    return recortarListaManifiestos(datos);
+  }
+  if (datos && Array.isArray(datos.manifiestos)) {
+    if (datos.manifiestos.length <= MAX_MANIFIESTOS_FIFO) return null;
+    const copia = Object.assign({}, datos);
+    copia.manifiestos = recortarListaManifiestos(datos.manifiestos);
+    return copia;
+  }
+  return null;
+}
+
+function recortarListaManifiestos(lista) {
+  const copia = lista.slice();
+  const todosConTimestamp = copia.every(function (manifiesto) {
+    return obtenerTimestampManifiesto(manifiesto) > 0;
+  });
+  if (todosConTimestamp) {
+    copia.sort(function (a, b) {
+      return obtenerTimestampManifiesto(a) - obtenerTimestampManifiesto(b);
+    });
+  }
+  return copia.slice(-MAX_MANIFIESTOS_FIFO);
+}
+
+function obtenerTimestampManifiesto(manifiesto) {
+  if (!manifiesto) return 0;
+  return Number(manifiesto.timestampCierre || manifiesto.timestampLlegada) || 0;
+}
+
+// Mantiene como máximo 30 respuestas cacheadas (una por URL de consulta).
+// El límite de 30 manifiestos se aplica dentro de cada respuesta consolidada
+// en limitarRespuestaHistorial(); este FIFO protege consultas con varias URLs.
 function aplicarFIFO(cache) {
   return cache.keys().then((keys) => {
     if (keys.length > MAX_MANIFIESTOS_FIFO) {
