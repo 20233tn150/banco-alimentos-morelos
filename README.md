@@ -23,7 +23,7 @@ Base de datos: `BancoAlimentosMorelosDB`, versión 1.
 
 | Store | keyPath | Índice | Uso |
 |---|---|---|---|
-| `cadenas_tiendas` | `idSucursal` | — | Catálogo de sucursales |
+| `cadenas_tiendas` | `idSucursal` | — | Catálogo de sucursales activas (`activa`) con `requiereCadenaFrio` |
 | `categorias_alimento` | `idCategoria` | — | Catálogo de categorías |
 | `outbox_donaciones` | `folioDonacion` | `estatusSync` | Manifiestos completos con lotes y evidencia |
 | `bitacora_acopio` | `idRegistro` (autoincrement) | — | Auditoría de cambios de estado |
@@ -46,7 +46,7 @@ Transiciones permitidas: `en_carga → en_carga | pendiente`, `pendiente → pen
 
 - **App Shell:** `Cache First`, caché `bam-shell-v4`, precaché de vistas, estilos, iconos y módulos JS.
 - **Catálogos:** `Cache First` con TTL de 24 h bajo `bam-catalogos-v1`, controlado por `x-sw-timestamp`.
-- **Manifiestos:** `Network First` con fallback a caché y expulsión FIFO de 30 entradas en `bam-manifiestos-v1`.
+- **Manifiestos:** `Network First` con fallback a caché y expulsión FIFO de 30 entradas en `bam-manifiestos-v1`. El tablero consulta `./api/manifiestos`; sin backend el SW responde un mock vacío y igual aplica FIFO.
 - **Background Sync:** tag `sync-manifiestos`, notificación `postMessage({ tipo: 'SYNC_COMPLETADO', folio })` y respaldo `SYNC_MANUAL` para Safari/iOS.
 
 ## Instalación

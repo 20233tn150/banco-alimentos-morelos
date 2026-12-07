@@ -4,6 +4,8 @@
 
 const MS_POR_DIA = 24 * 60 * 60 * 1000;
 const PORCENTAJE_MAXIMO_MERMA = 0.15;
+const DIAS_CONSUMO_INMEDIATO_MAX = 2;
+const DIAS_MINIMOS_APTO = 3;
 
 /**
  * Convierte una fecha (Date o texto 'YYYY-MM-DD') a una fecha local a medianoche.
@@ -71,16 +73,13 @@ function calcularDiasRestantes(fechaCaducidad) {
 /**
  * RN-02: Clasifica un lote según los días de vigencia.
  * - Menos de 0 días: 'merma_descarte' (no suma al peso aprovechable).
- * - De 0 a (días mínimos - 1): 'consumo_inmediato' (alerta naranja).
- * - Días mínimos o más: 'apto' (verde).
+ * - De 0 a 2 días: 'consumo_inmediato' (alerta naranja).
+ * - 3 días o más: 'apto' (verde).
  *
  * @param {string|Date} fechaCaducidad Fecha de caducidad del lote.
- * @param {number} [diasMinimosVigencia] Días mínimos para ser 'apto' (por defecto 3).
  * @returns {{ estado: string, diasRestantes: number|null, error: string|null }}
  */
-export function evaluarSemaforoCaducidad(fechaCaducidad, diasMinimosVigencia) {
-  const minimo = Number(diasMinimosVigencia);
-  const umbral = isFinite(minimo) && minimo >= 0 ? minimo : 3;
+export function evaluarSemaforoCaducidad(fechaCaducidad) {
   const diasRestantes = calcularDiasRestantes(fechaCaducidad);
 
   if (diasRestantes === null) {
@@ -95,11 +94,15 @@ export function evaluarSemaforoCaducidad(fechaCaducidad, diasMinimosVigencia) {
     return { estado: 'merma_descarte', diasRestantes: diasRestantes, error: null };
   }
 
-  if (diasRestantes < umbral) {
+  if (diasRestantes <= DIAS_CONSUMO_INMEDIATO_MAX) {
     return { estado: 'consumo_inmediato', diasRestantes: diasRestantes, error: null };
   }
 
-  return { estado: 'apto', diasRestantes: diasRestantes, error: null };
+  if (diasRestantes >= DIAS_MINIMOS_APTO) {
+    return { estado: 'apto', diasRestantes: diasRestantes, error: null };
+  }
+
+  return { estado: 'consumo_inmediato', diasRestantes: diasRestantes, error: null };
 }
 
 /**
@@ -153,7 +156,7 @@ export function calcularPesoNeto(brutoKg, mermaKg, estadoSanitario) {
  * Si la categoría requiere refrigeración, exige confirmar la cadena de frío.
  *
  * @param {object} lote Lote capturado por el brigadista.
- * @param {object|null} categoriaObj Categoría del catálogo (data/categorias.json).
+ * @param {object} categoriaObj Categoría del catálogo (data/categorias.json).
  * @returns {{ valido: boolean, errores: string[] }}
  */
 export function validarLote(lote, categoriaObj) {
@@ -161,6 +164,11 @@ export function validarLote(lote, categoriaObj) {
 
   if (!lote || typeof lote !== 'object') {
     errores.push('El lote es obligatorio.');
+    return { valido: false, errores: errores };
+  }
+
+  if (!categoriaObj || typeof categoriaObj !== 'object') {
+    errores.push('Categoría no válida: no se puede validar la cadena de frío.');
     return { valido: false, errores: errores };
   }
 

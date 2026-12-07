@@ -15,6 +15,7 @@ import { encolarSincronizacion } from './sync-helper.js';
 
 let deferredPrompt = null;
 let categoriasCache = [];
+let cadenasCache = [];
 let manifiestoEnCurso = null;
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -174,8 +175,11 @@ function cargarCatalogosIniciales() {
         selRec.innerHTML += `<option value="${r.idRecolector}">${r.nombreCompleto} - ${r.numeroUnidad}</option>`;
       });
 
+      const cadenasActivas = cadenas.filter((c) => c.activa !== false);
+      cadenasCache = cadenasActivas;
+
       const selSuc = document.getElementById('select-sucursal');
-      cadenas.forEach((c) => {
+      cadenasActivas.forEach((c) => {
         selSuc.innerHTML += `<option value="${c.idSucursal}" data-lat="${c.latitudAnden}" data-lng="${c.longitudAnden}">${c.nombreCadena} (${c.sucursal})</option>`;
       });
 
@@ -187,7 +191,7 @@ function cargarCatalogosIniciales() {
       categoriasCache = Array.isArray(categorias) ? categorias : [];
 
       Promise.all([
-        guardarCatalogo(STORES.CADENAS, cadenas).catch((err) => {
+        guardarCatalogo(STORES.CADENAS, cadenasActivas).catch((err) => {
           console.warn('[Catálogos] No se pudieron guardar las cadenas en IndexedDB:', err);
         }),
         guardarCatalogo(STORES.CATEGORIAS, categorias).catch((err) => {
@@ -310,9 +314,22 @@ function buscarCategoriaSeleccionada() {
   })[0] || null;
 }
 
+function sucursalRequiereCadenaFrio() {
+  const select = document.getElementById('select-sucursal');
+  if (!select || !select.value) {
+    return false;
+  }
+
+  const cadena = cadenasCache.filter(function (item) {
+    return item.idSucursal === select.value;
+  })[0];
+
+  return Boolean(cadena && cadena.requiereCadenaFrio === true);
+}
+
 /**
- * RN-04 visual: muestra el checkbox de cadena de frío solo cuando la
- * categoría seleccionada requiere refrigeración.
+ * RN-04 visual: muestra el checkbox cuando la categoría o la sucursal
+ * seleccionada requieren refrigeración.
  */
 function actualizarVistaCategoria() {
   const categoria = buscarCategoriaSeleccionada();
@@ -323,7 +340,7 @@ function actualizarVistaCategoria() {
     return;
   }
 
-  if (categoria && categoria.requiereRefrigeracion === true) {
+  if ((categoria && categoria.requiereRefrigeracion === true) || sucursalRequiereCadenaFrio()) {
     caja.classList.remove('hidden');
   } else {
     caja.classList.add('hidden');
@@ -361,8 +378,7 @@ function actualizarSemaforoVistaPrevia() {
     return;
   }
 
-  const categoria = buscarCategoriaSeleccionada();
-  const resultado = evaluarSemaforoCaducidad(fecha, categoria ? categoria.diasMinimosVigencia : 3);
+  const resultado = evaluarSemaforoCaducidad(fecha);
 
   if (punto) {
     if (resultado.estado === 'apto') {
@@ -529,6 +545,7 @@ function manejarValidarGps() {
 
   validarLlegadaAnden(coordenadas.lat, coordenadas.lng)
     .then(function (respuesta) {
+      console.log('[Negocio] Resultado GPS:', respuesta);
       const coords = respuesta.coords || { lat: null, lng: null, precisionMetros: null };
       ubicacionValidada = { coords: coords, validacion: respuesta.validacion };
 
@@ -737,7 +754,7 @@ function manejarAgregarLote(event) {
     return;
   }
 
-  const semaforo = evaluarSemaforoCaducidad(fechaCaducidad, categoria.diasMinimosVigencia);
+  const semaforo = evaluarSemaforoCaducidad(fechaCaducidad);
   const pesos = calcularPesoNeto(pesoBruto, pesoMerma, semaforo.estado);
 
   if (!pesos.valido) {
@@ -758,7 +775,11 @@ function manejarAgregarLote(event) {
     cadenaFrioConfirmada: cadenaFrio === true
   };
 
-  const validacion = validarLote(lote, categoria);
+  const requiereFrio = categoria.requiereRefrigeracion === true || sucursalRequiereCadenaFrio();
+  const validacion = validarLote(lote, {
+    requiereRefrigeracion: requiereFrio,
+    nombreCategoria: categoria.nombreCategoria
+  });
   if (!validacion.valido) {
     mostrarErrorSemaforo(validacion.errores.join(' '));
     return;
@@ -1118,6 +1139,11 @@ function actualizarTablero() {
   }
 
   contenedor.textContent = 'Cargando métricas de acopio...';
+
+  fetch('./api/manifiestos?consulta=' + Date.now())
+    .catch(function () {
+      return null;
+    });
 
   Promise.all([
     obtenerManifiestosPorEstado('en_carga'),
