@@ -251,6 +251,7 @@ function configurarModuloNegocio() {
         ubicacionValidada = null;
         mostrarResultadoGps('', 'info', null);
         document.getElementById('resultado-gps').classList.add('hidden');
+        actualizarVistaCategoria(); // RN-04: la sucursal puede exigir cadena de frío
       }
       if (!manifiestoEnCurso) {
         return;
