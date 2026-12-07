@@ -219,6 +219,7 @@ function configurarFormularioLote() {
 
     renderizarLotes();
     document.getElementById('form-lote').reset();
+    cargarTableroAcopio();
   });
 }
 
@@ -340,13 +341,16 @@ function sincronizarCola() {
 }
 
 function cargarTableroAcopio() {
+  const borrador = lotesEnCarga.length > 0
+    ? [{ folioDonacion: 'BORRADOR', estatusSync: 'en_carga', lotes: lotesEnCarga }]
+    : [];
   return Promise.all([
     obtenerManifiestosPorEstado('en_carga'),
     obtenerManifiestosPorEstado('pendiente'),
     obtenerManifiestosPorEstado('sincronizado')
   ])
     .then((resultados) => {
-      const todos = [].concat(resultados[0], resultados[1], resultados[2]);
+      const todos = [].concat(borrador, resultados[0], resultados[1], resultados[2]);
       return cargarTableroDesdeLista(todos);
     })
     .catch((err) => console.error('Error cargando el tablero de acopio:', err));
