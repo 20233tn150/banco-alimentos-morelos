@@ -139,12 +139,12 @@ function configurarValidacionGps() {
           mostrarResultadoGps('ok', 'En andén · Distancia: ' + (resultado.distanciaMetros || 0) + ' m · Precisión: ' + (resultado.coords ? resultado.coords.precisionMetros : 0) + ' m');
         } else {
           document.getElementById('campo-justificacion-gps').classList.remove('hidden');
-          mostrarResultadoGps('error', 'Ubicación fuera del andén o Plan B manual activado: ' + (resultado.motivo || ''));
+          mostrarResultadoGps('error', 'Ubicación fuera del andén (distancia ' + (resultado.distanciaMetros || 0) + ' m). Registra la justificación o el folio de acceso.');
         }
       })
       .catch(() => {
         resultadoGpsActual = { validacion: 'manual_anden', motivo: 'sin_senal' };
-        mostrarResultadoGps('error', 'Sin señal GPS: activó el Plan B manual con folio físico.');
+        mostrarResultadoGps('error', 'No se pudo validar la ubicación del andén. Ingresa la ubicación o el folio de acceso.');
       });
   });
 }
@@ -156,11 +156,29 @@ function mostrarResultadoGps(tipo, mensaje) {
   box.classList.remove('hidden');
 }
 
+function actualizarSemaforoUI(semaforo) {
+  const semaforoBox = document.getElementById('alerta-semaforo');
+  const semaforoDot = semaforoBox.querySelector('.semaforo-dot');
+  const semaforoTexto = semaforoBox.querySelector('.semaforo-texto');
+  const COLORES_SEMAFORO = {
+    apto: '#34d399',
+    consumo_inmediato: '#fbbf24',
+    merma_descarte: '#f87171'
+  };
+  semaforoDot.style.backgroundColor = COLORES_SEMAFORO[semaforo.estado] || COLORES_SEMAFORO.consumo_inmediato;
+  semaforoTexto.textContent = 'Semáforo sanitario: ' + semaforo.estado + (semaforo.diasRestantes === null ? '' : ' · ' + semaforo.diasRestantes + ' días restantes');
+}
+
 // =========================================================================
 // RN-02, RN-03, RN-04: Captura de lote (semáforo, cadena de frío, pesos)
 // =========================================================================
 function configurarFormularioLote() {
   const form = document.getElementById('form-lote');
+  const inputCaducidad = document.getElementById('input-caducidad');
+  inputCaducidad.addEventListener('change', () => {
+    const semaforo = evaluarSemaforoCaducidad(inputCaducidad.value);
+    actualizarSemaforoUI(semaforo);
+  });
   form.addEventListener('submit', (evento) => {
     evento.preventDefault();
 
@@ -176,16 +194,7 @@ function configurarFormularioLote() {
     };
 
     const semaforo = evaluarSemaforoCaducidad(lote.fechaCaducidad);
-    const semaforoBox = document.getElementById('alerta-semaforo');
-    const semaforoDot = semaforoBox.querySelector('.semaforo-dot');
-    const semaforoTexto = semaforoBox.querySelector('.semaforo-texto');
-    const COLORES_SEMAFORO = {
-      apto: '#34d399',
-      consumo_inmediato: '#fbbf24',
-      merma_descarte: '#f87171'
-    };
-    semaforoDot.style.backgroundColor = COLORES_SEMAFORO[semaforo.estado] || COLORES_SEMAFORO.consumo_inmediato;
-    semaforoTexto.textContent = 'Semáforo sanitario: ' + semaforo.estado + (semaforo.diasRestantes === null ? '' : ' · ' + semaforo.diasRestantes + ' días restantes');
+    actualizarSemaforoUI(semaforo);
 
     const validacion = validarLote(lote, categoria);
     const alertaValidacion = document.getElementById('alerta-validacion');
