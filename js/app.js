@@ -326,11 +326,6 @@ function obtenerDatosUbicacion() {
 function configurarCierreManifiesto() {
   const btnCerrar = document.getElementById('btn-cerrar-manifiesto');
   btnCerrar.addEventListener('click', () => {
-    if (lotesEnCarga.length === 0) {
-      console.error('No se puede cerrar el manifiesto: no hay lotes en carga.');
-      return;
-    }
-
     const evidenciaRequerida = requiereEvidenciaFoto({ lotes: lotesEnCarga });
     const alertaValidacion = document.getElementById('alerta-validacion');
 
