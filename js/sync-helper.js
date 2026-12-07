@@ -7,8 +7,8 @@ let listenerOnlineActivo = false; // evita registrar el fallback más de una vez
 
 function soportaBackgroundSync() {
   return 'serviceWorker' in navigator &&
-    typeof window !== 'undefined' &&
-    'SyncManager' in window;
+    typeof ServiceWorkerRegistration !== 'undefined' &&
+    'sync' in ServiceWorkerRegistration.prototype;
 }
 
 function pedirSyncAlServiceWorker() {
@@ -47,6 +47,9 @@ export function encolarSincronizacion() {
   }
   return navigator.serviceWorker.ready
     .then((reg) => reg.sync.register(TAG_SYNC))
-    .then(() => true)
+    .then(() => {
+      activarFallbackOnline();
+      return true;
+    })
     .catch(() => activarFallbackOnline().then(() => false));
 }

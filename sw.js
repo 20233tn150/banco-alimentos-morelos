@@ -108,7 +108,15 @@ function networkFirstConFIFO(request) {
         cache.put(request, networkResponse.clone()).then(() => aplicarFIFO(cache));
         return networkResponse;
       })
-      .catch(() => cache.match(request));
+      .catch(() => {
+        const respuestaMock = new Response(JSON.stringify({ manifiestos: [] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' }
+        });
+        return cache.put(request, respuestaMock.clone())
+          .then(() => aplicarFIFO(cache))
+          .then(() => respuestaMock);
+      });
   });
 }
 
@@ -137,6 +145,7 @@ const MOCK_LATENCIA_MS = 500;
 let sincronizacionEnCurso = null; // evita ejecuciones simultáneas (sync + fallback online)
 
 self.addEventListener('sync', (event) => {
+  console.log('[SW] Evento sync recibido:', event.tag);
   if (event.tag === SYNC_TAG) {
     event.waitUntil(sincronizarPendientes());
   }
@@ -145,6 +154,7 @@ self.addEventListener('sync', (event) => {
 // Fallback iOS/Safari: sync-helper.js envía este mensaje al volver 'online'
 self.addEventListener('message', (event) => {
   if (event.data && event.data.tipo === 'SYNC_MANUAL') {
+    console.log('[SW] SYNC_MANUAL recibido');
     event.waitUntil(sincronizarPendientes());
   }
 });
@@ -203,7 +213,10 @@ function leerPendientes(db) {
       .objectStore(STORE_OUTBOX)
       .index('estatusSync')
       .getAll('pendiente');
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      console.log('[SW] Manifiestos pendientes:', req.result.length);
+      resolve(req.result);
+    };
     req.onerror = () => reject(req.error);
   });
 }
