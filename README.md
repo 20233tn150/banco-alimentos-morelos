@@ -44,7 +44,7 @@ Transiciones permitidas: `en_carga → en_carga | pendiente`, `pendiente → pen
 
 ## Caché y sincronización
 
-- **App Shell:** `Cache First`, caché `bam-shell-v5`, precaché de vistas, estilos, iconos y módulos JS.
+- **App Shell:** `Cache First`, caché `bam-shell-v6`, precaché de vistas, estilos, iconos y módulos JS.
 - **Catálogos:** `Cache First` con TTL de 24 h bajo `bam-catalogos-v1`, controlado por `x-sw-timestamp`.
 - **Manifiestos:** `Network First` con fallback a caché y expulsión FIFO de 30 entradas en `bam-manifiestos-v1`. El tablero consulta `./api/manifiestos`; sin backend el SW responde un mock vacío y igual aplica FIFO.
 - **Background Sync:** tag `sync-manifiestos`, notificación `postMessage({ tipo: 'SYNC_COMPLETADO', folio })` y respaldo `SYNC_MANUAL` para Safari/iOS.
