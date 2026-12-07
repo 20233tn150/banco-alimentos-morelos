@@ -295,6 +295,9 @@ function configurarCierreManifiesto() {
         lotesEnCarga = [];
         evidenciaBase64 = null;
         renderizarLotes();
+        const alertaValidacion = document.getElementById('alerta-validacion');
+        alertaValidacion.classList.add('hidden');
+        alertaValidacion.textContent = '';
         return encolarSincronizacion();
       })
       .then(() => {
