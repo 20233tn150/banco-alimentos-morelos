@@ -37,7 +37,7 @@ function obtenerPosicion() {
 }
 
 export function validarLlegadaAnden(latTienda, lngTienda) {
-  const planB = { validacion: 'plan_b_manual', coords: null, distanciaMetros: null };
+  const planB = { validacion: 'manual_anden', coords: null, distanciaMetros: null };
 
   return obtenerPosicion()
     .then((pos) => {
@@ -48,7 +48,7 @@ export function validarLlegadaAnden(latTienda, lngTienda) {
 
       // Precisión insuficiente (p. ej. andén subterráneo): Plan B con folio físico
       if (precision > PRECISION_MAXIMA_METROS) {
-        return { validacion: 'plan_b_manual', coords, distanciaMetros: null };
+        return { validacion: 'manual_anden', coords, distanciaMetros: null };
       }
 
       const distanciaMetros = Math.round(calcularDistanciaMetros(lat, lng, latTienda, lngTienda));

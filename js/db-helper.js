@@ -59,6 +59,9 @@ export function initDB() {
         db.close();
         dbPromise = null;
       };
+      db.onclose = () => {
+        dbPromise = null;
+      };
       resolve(db);
     };
 
@@ -74,6 +77,24 @@ export function initDB() {
   return dbPromise;
 }
 
+function esConexionCerrada(error) {
+  return Boolean(error) && (
+    error.name === 'InvalidStateError' || /closing|closed/i.test(error.message || '')
+  );
+}
+
+function transaccionSegura(crear) {
+  return initDB()
+    .then((db) => crear(db))
+    .catch((error) => {
+      if (esConexionCerrada(error)) {
+        dbPromise = null;
+        return initDB().then((db) => crear(db));
+      }
+      throw error;
+    });
+}
+
 export function guardarCatalogo(storeName, items) {
   if (!STORES_CATALOGO.includes(storeName)) {
     return Promise.reject(new Error('Store de catalogo invalido: ' + storeName));
@@ -82,7 +103,7 @@ export function guardarCatalogo(storeName, items) {
     return Promise.reject(new Error('items debe ser un arreglo'));
   }
 
-  return initDB().then((db) => new Promise((resolve, reject) => {
+  return transaccionSegura((db) => new Promise((resolve, reject) => {
     const tx = db.transaction(storeName, 'readwrite');
     const store = tx.objectStore(storeName);
 
@@ -101,7 +122,7 @@ export function obtenerCatalogo(storeName) {
     return Promise.reject(new Error('Store de catalogo invalido: ' + storeName));
   }
 
-  return initDB().then((db) => new Promise((resolve, reject) => {
+  return transaccionSegura((db) => new Promise((resolve, reject) => {
     const tx = db.transaction(storeName, 'readonly');
     const request = tx.objectStore(storeName).getAll();
 
@@ -124,7 +145,7 @@ export function guardarManifiesto(manifiesto) {
   const errorValidacion = validarManifiesto(manifiesto);
   if (errorValidacion) return Promise.reject(new Error(errorValidacion));
 
-  return initDB().then((db) => new Promise((resolve, reject) => {
+  return transaccionSegura((db) => new Promise((resolve, reject) => {
     const tx = db.transaction([STORES.OUTBOX, STORES.BITACORA], 'readwrite');
     const outbox = tx.objectStore(STORES.OUTBOX);
     const bitacora = tx.objectStore(STORES.BITACORA);
@@ -179,7 +200,7 @@ export function obtenerManifiestosPorEstado(estado) {
     return Promise.reject(new Error('Estado invalido: ' + estado));
   }
 
-  return initDB().then((db) => new Promise((resolve, reject) => {
+  return transaccionSegura((db) => new Promise((resolve, reject) => {
     const tx = db.transaction(STORES.OUTBOX, 'readonly');
     const request = tx.objectStore(STORES.OUTBOX).index('estatusSync').getAll(estado);
 
@@ -195,7 +216,7 @@ export function actualizarEstadoSync(folio, nuevoEstado) {
     return Promise.reject(new Error('Estado invalido: ' + nuevoEstado));
   }
 
-  return initDB().then((db) => new Promise((resolve, reject) => {
+  return transaccionSegura((db) => new Promise((resolve, reject) => {
     const tx = db.transaction([STORES.OUTBOX, STORES.BITACORA], 'readwrite');
     const outbox = tx.objectStore(STORES.OUTBOX);
     const bitacora = tx.objectStore(STORES.BITACORA);

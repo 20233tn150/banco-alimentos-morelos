@@ -8,7 +8,7 @@ import {
   requiereEvidenciaFoto
 } from './business-rules.js';
 import { calcularResumenAcopio, renderizarTableroAcopio } from './dashboard-ui.js';
-import { guardarManifiesto, obtenerManifiestosPorEstado } from './db-helper.js';
+import { STORES, guardarCatalogo, guardarManifiesto, obtenerManifiestosPorEstado } from './db-helper.js';
 import { iniciarCamara, capturarYComprimir } from './camera-helper.js';
 import { validarLlegadaAnden } from './geo-helper.js';
 import { encolarSincronizacion } from './sync-helper.js';
@@ -118,6 +118,16 @@ function cargarCatalogosIniciales() {
       });
 
       categoriasCache = Array.isArray(categorias) ? categorias : [];
+
+      Promise.all([
+        guardarCatalogo(STORES.CADENAS, cadenas).catch((err) => {
+          console.warn('[Catálogos] No se pudieron guardar las cadenas en IndexedDB:', err);
+        }),
+        guardarCatalogo(STORES.CATEGORIAS, categorias).catch((err) => {
+          console.warn('[Catálogos] No se pudieron guardar las categorías en IndexedDB:', err);
+        })
+      ]);
+
       actualizarVistaCategoria();
       actualizarSemaforoVistaPrevia();
     })
@@ -176,6 +186,7 @@ function configurarModuloNegocio() {
   if ('serviceWorker' in navigator && navigator.serviceWorker.addEventListener) {
     navigator.serviceWorker.addEventListener('message', function (event) {
       if (event.data && event.data.tipo === 'SYNC_COMPLETADO') {
+        mostrarNotificacion('Manifiesto ' + event.data.folio + ' sincronizado.', 'ok');
         actualizarTablero();
       }
     });
@@ -386,7 +397,7 @@ function manejarValidarGps() {
       console.warn('[Negocio] No se pudo validar el GPS:', error);
       ubicacionValidada = {
         coords: { lat: null, lng: null, precisionMetros: null },
-        validacion: 'plan_b_manual'
+        validacion: 'manual_anden'
       };
 
       if (resultado) {
@@ -497,8 +508,9 @@ function obtenerOCrearManifiesto() {
       lng: null,
       precisionMetros: null
     },
-    validacionUbicacion: ubicacionValidada ? ubicacionValidada.validacion : 'plan_b_manual',
+    validacionUbicacion: ubicacionValidada ? ubicacionValidada.validacion : 'manual_anden',
     justificacionUbicacion: inputJustificacion ? inputJustificacion.value.trim() : '',
+    observacionesRecoleccion: inputJustificacion ? inputJustificacion.value.trim() : '',
     lotes: [],
     evidenciaFotoBase64: evidenciaPendiente,
     estatusSync: 'en_carga'
@@ -749,6 +761,32 @@ function mostrarAlertaCierre(mensaje, tipo) {
   alerta.textContent = mensaje;
 }
 
+function mostrarNotificacion(mensaje, tipo) {
+  let contenedor = document.getElementById('notificaciones-app');
+  if (!contenedor) {
+    contenedor = document.createElement('div');
+    contenedor.id = 'notificaciones-app';
+    contenedor.style.position = 'fixed';
+    contenedor.style.top = '12px';
+    contenedor.style.right = '12px';
+    contenedor.style.zIndex = '9999';
+    contenedor.style.maxWidth = '320px';
+    document.body.appendChild(contenedor);
+  }
+
+  const alerta = document.createElement('div');
+  alerta.className = 'alert ' + (tipo === 'ok' ? 'alert-ok' : 'alert-error');
+  alerta.style.marginBottom = '8px';
+  alerta.textContent = mensaje;
+  contenedor.appendChild(alerta);
+
+  setTimeout(function () {
+    if (alerta.parentNode) {
+      alerta.parentNode.removeChild(alerta);
+    }
+  }, 6000);
+}
+
 /**
  * RN-05 y RN-07: cierra el manifiesto. Exige evidencia fotográfica cuando la
  * merma supera el 15% o cuando la entrega queda en 0 kg. Al cerrar, pasa a
@@ -762,8 +800,16 @@ function manejarCerrarManifiesto() {
   }
 
   const inputJustificacion = document.getElementById('input-justificacion');
-  if (inputJustificacion) {
-    manifiesto.justificacionUbicacion = inputJustificacion.value.trim();
+  const justificacion = inputJustificacion ? inputJustificacion.value.trim() : '';
+  manifiesto.justificacionUbicacion = justificacion;
+  manifiesto.observacionesRecoleccion = justificacion;
+
+  if (manifiesto.validacionUbicacion !== 'en_anden' && !justificacion) {
+    mostrarAlertaCierre(
+      'Debes justificar la ubicación con el folio físico del andén para cerrar el manifiesto.',
+      'error'
+    );
+    return;
   }
 
   manifiesto.evidenciaFotoBase64 = obtenerEvidenciaActual();
@@ -797,9 +843,16 @@ function manejarCerrarManifiesto() {
       encolarSincronizacion()
         .then(function (registrado) {
           console.log('[Negocio] Sincronización encolada:', registrado);
+          mostrarNotificacion(
+            registrado
+              ? 'Sincronización programada.'
+              : 'Sin conexión: se sincronizará al volver en línea.',
+            'ok'
+          );
         })
         .catch(function (error) {
           console.warn('[Negocio] No se pudo encolar la sincronización:', error);
+          mostrarNotificacion('No se pudo programar la sincronización.', 'error');
         });
     })
     .catch(function (error) {
@@ -865,6 +918,11 @@ function reiniciarManifiesto() {
   const campoJustificacion = document.getElementById('campo-justificacion-gps');
   if (campoJustificacion) {
     campoJustificacion.classList.add('hidden');
+  }
+
+  const inputJustificacion = document.getElementById('input-justificacion');
+  if (inputJustificacion) {
+    inputJustificacion.value = '';
   }
 
   camaraStream = null;

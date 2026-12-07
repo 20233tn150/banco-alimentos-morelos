@@ -130,6 +130,7 @@ function aplicarFIFO(cache) {
 const SYNC_TAG = 'sync-manifiestos';
 const DB_NAME_SYNC = 'BancoAlimentosMorelosDB';
 const STORE_OUTBOX = 'outbox_donaciones';
+const STORE_BITACORA = 'bitacora_acopio';
 const API_MANIFIESTOS_URL = null; // Poner la URL real cuando exista backend; null = mock
 const MOCK_LATENCIA_MS = 500;
 
@@ -209,14 +210,21 @@ function leerPendientes(db) {
 
 function marcarSincronizado(db, folio) {
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_OUTBOX, 'readwrite');
-    const store = tx.objectStore(STORE_OUTBOX);
-    const getReq = store.get(folio);
+    const tx = db.transaction([STORE_OUTBOX, STORE_BITACORA], 'readwrite');
+    const outbox = tx.objectStore(STORE_OUTBOX);
+    const bitacora = tx.objectStore(STORE_BITACORA);
+    const getReq = outbox.get(folio);
     getReq.onsuccess = () => {
       const actual = getReq.result;
       if (actual && actual.estatusSync === 'pendiente') {
         actual.estatusSync = 'sincronizado';
-        store.put(actual);
+        outbox.put(actual);
+        bitacora.add({
+          folioDonacion: folio,
+          accion: 'cambio_estado',
+          estado: 'sincronizado',
+          timestamp: Date.now()
+        });
       }
     };
     tx.oncomplete = () => resolve(true);
