@@ -34,7 +34,7 @@ Transiciones permitidas: `en_carga → en_carga | pendiente`, `pendiente → pen
 
 | Regla | Descripción | Implementación |
 |---|---|---|
-| RN-01 | GPS del andén: precisión ≤ 50 m, radio ≤ 150 m; si falla, Plan B `manual_anden` con folio físico | `js/geo-helper.js`, `js/app.js` |
+| RN-01 | GPS del andén: precisión ≤ 50 m, radio ≤ 150 m; fuera de radio exige justificación escrita (`fuera_rango`); si falla o la precisión es baja, Plan B `manual_anden` con folio físico | `js/geo-helper.js`, `js/app.js` |
 | RN-02 | Semáforo: caducado → `merma_descarte`; 0 a días mínimos−1 → `consumo_inmediato`; días mínimos o más → `apto` | `js/business-rules.js` |
 | RN-03 | Neto = bruto − merma; se bloquea bruto ≤ 0, merma negativa y merma > bruto | `js/business-rules.js` |
 | RN-04 | Categorías con `requiereRefrigeracion` exigen confirmar cadena de frío | `js/business-rules.js`, `js/app.js` |
@@ -44,7 +44,7 @@ Transiciones permitidas: `en_carga → en_carga | pendiente`, `pendiente → pen
 
 ## Caché y sincronización
 
-- **App Shell:** `Cache First`, caché `bam-shell-v2`, precaché de vistas, estilos, iconos y módulos JS.
+- **App Shell:** `Cache First`, caché `bam-shell-v4`, precaché de vistas, estilos, iconos y módulos JS.
 - **Catálogos:** `Cache First` con TTL de 24 h bajo `bam-catalogos-v1`, controlado por `x-sw-timestamp`.
 - **Manifiestos:** `Network First` con fallback a caché y expulsión FIFO de 30 entradas en `bam-manifiestos-v1`.
 - **Background Sync:** tag `sync-manifiestos`, notificación `postMessage({ tipo: 'SYNC_COMPLETADO', folio })` y respaldo `SYNC_MANUAL` para Safari/iOS.
