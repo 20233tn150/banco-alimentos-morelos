@@ -9,6 +9,15 @@
     "requiereCadenaFrio": false,
     "activa": true
   },  {
+    "idSucursal": "SUC-05",
+    "nombreCadena": "Sucursal de Prueba",
+    "sucursal": "Prueba Erick",
+    "direccion": "Punto de prueba del equipo, Cuernavaca, Mor.",
+    "latitudAnden": 18.951647,
+    "longitudAnden": -99.194770,
+    "requiereCadenaFrio": false,
+    "activa": true
+  },  {
     "idSucursal": "SUC-01",
     "nombreCadena": "Supermercado Norte",
     "sucursal": "Cuernavaca Centro",
