@@ -16,15 +16,17 @@
   <header class="app-header">
     <div>
       <h1>BancoAlimentos Morelos</h1>
-      <p class="app-subtitle">Trazabilidad de recolección y control de mermas</p>
+      <div class="app-header-actions"><div id="status-conexion" class="badge badge-online">En línea</div></div>
     </div>
-    <div id="status-conexion" class="badge badge-online">En línea</div>
+    <div>
+      
+      <button id="btn-instalacion-pwa" class="btn btn-primary btn-instalacion-header hidden">Instalar App</button>
+    </div>
   </header>
 
   <!-- Banner de Instalación (Android / iOS) -->
   <section id="banner-instalacion" class="card banner-install hidden">
-    <p id="texto-instalacion">Instala esta app para trabajar sin señal en andenes de carga.</p>
-    <button id="btn-instalar-pwa" class="btn btn-primary hidden">Instalar App</button>
+    <!-- Instalar App movido al header -->
     <div id="guia-ios" class="hidden">
       <p>En iPhone/Safari: pulsa <strong>Compartir</strong> y luego <strong>"Agregar a inicio"</strong>.</p>
     </div>
@@ -32,9 +34,9 @@
 
   <main class="container">
     <!-- Navegación de Vistas -->
-    <nav class="tabs">
-      <button class="tab-btn active" data-view="vista-recoleccion">1. Andén / Lotes</button>
-      <button class="tab-btn" data-view="vista-tablero">2. Tablero Acopio</button>
+    <nav class="tabs nav-flotante">
+      <button class="tab-btn active" data-view="vista-recoleccion">Andén / Lotes</button>
+      <button class="tab-btn" data-view="vista-tablero">Tablero Acopio</button>
     </nav>
 
     <!-- VISTA 1: OPERACIÓN EN ANDÉN -->
@@ -55,7 +57,7 @@
         <div id="resultado-gps" class="alert hidden"></div>
 
         <div id="campo-justificacion-gps" class="hidden">
-          <label for="input-justificacion">Justificación o Folio Físico de Acceso (Plan B):</label>
+          <label for="input-justificacion">Justificación o Folio Físico de Acceso:</label>
           <input type="text" id="input-justificacion" placeholder="Ej. Andén subterráneo - Folio #4821">
         </div>
       </div>

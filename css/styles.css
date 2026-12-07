@@ -69,7 +69,7 @@ body {
 .badge-offline { background: rgba(248, 113, 113, 0.15); color: var(--danger); }
 
 /* ---------- Layout ---------- */
-.container { max-width: 640px; margin: 0 auto; padding: 1rem 0.9rem 2rem; }
+.container { max-width: 640px; margin: 0 auto; padding: 1rem 0.9rem calc(5rem + env(safe-area-inset-bottom)); }
 
 .card {
   background: var(--surface);
@@ -80,18 +80,25 @@ body {
 }
 .card h2 { font-size: 0.92rem; font-weight: 700; margin-bottom: 0.8rem; color: var(--text); }
 
-/* ---------- Tabs (control segmentado) ---------- */
+/* ---------- Tabs (menú flotante inferior fijo) ---------- */
 .tabs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+  position: fixed;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: calc(100% - 24px);
+  max-width: 620px;
+  z-index: 50;
+  display: flex;
   gap: 4px;
-  background: var(--surface-2);
+  background: rgba(13, 20, 34, 0.92);
   border: 1px solid var(--border);
-  padding: 4px;
-  border-radius: 12px;
-  margin-bottom: 1rem;
+  border-radius: 18px;
+  padding: 6px;
+  backdrop-filter: blur(12px);
 }
 .tab-btn {
+  flex: 1;
   border: none;
   background: transparent;
   color: var(--muted);
@@ -144,14 +151,17 @@ input::placeholder { color: var(--muted); }
 
 /* ---------- Cajas informativas ---------- */
 .banner-install {
-  background: rgba(56, 189, 248, 0.07);
-  border: 1px dashed rgba(56, 189, 248, 0.5);
-  border-radius: var(--radius);
-  padding: 0.9rem;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0;
   margin-bottom: 1rem;
 }
 .banner-install p { font-size: 0.85rem; }
 .banner-install .guia-ios { margin-top: 0.6rem; font-size: 0.8rem; color: var(--muted); }
+.banner-install .btn { width: auto; min-height: 42px; padding: 0.55rem 1.1rem; margin-top: 0; font-size: 0.9rem; }
+.app-header .btn-instalacion-header { width: auto; min-height: 38px; padding: 0.45rem 0.9rem; font-size: 0.82rem; margin-top: 0.25rem; }
+.app-header-actions { display: flex; align-items: center; gap: 0.5rem; }
 
 .prepermiso-box {
   background: rgba(56, 189, 248, 0.06);
