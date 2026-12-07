@@ -11,6 +11,7 @@ import { calcularResumenAcopio, renderizarTableroAcopio } from './dashboard-ui.j
 import { guardarManifiesto, obtenerManifiestosPorEstado } from './db-helper.js';
 import { iniciarCamara, capturarYComprimir } from './camera-helper.js';
 import { validarLlegadaAnden } from './geo-helper.js';
+import { encolarSincronizacion } from './sync-helper.js';
 
 let deferredPrompt = null;
 let categoriasCache = [];
@@ -792,6 +793,14 @@ function manejarCerrarManifiesto() {
       );
       reiniciarManifiesto();
       actualizarTablero();
+
+      encolarSincronizacion()
+        .then(function (registrado) {
+          console.log('[Negocio] Sincronización encolada:', registrado);
+        })
+        .catch(function (error) {
+          console.warn('[Negocio] No se pudo encolar la sincronización:', error);
+        });
     })
     .catch(function (error) {
       manifiesto.estatusSync = 'en_carga';
