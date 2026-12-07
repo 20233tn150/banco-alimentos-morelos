@@ -6,8 +6,9 @@ const TAG_SYNC = 'sync-manifiestos';
 let listenerOnlineActivo = false; // evita registrar el fallback más de una vez
 
 function soportaBackgroundSync() {
+  // Background Sync existe solo si el navegador expone SyncManager (Chrome/Edge/Android).
   return 'serviceWorker' in navigator &&
-    typeof ServiceWorkerRegistration !== 'undefined' &&
+    'SyncManager' in window &&
     'sync' in ServiceWorkerRegistration.prototype;
 }
 
@@ -47,9 +48,6 @@ export function encolarSincronizacion() {
   }
   return navigator.serviceWorker.ready
     .then((reg) => reg.sync.register(TAG_SYNC))
-    .then(() => {
-      activarFallbackOnline();
-      return true;
-    })
+    .then(() => true)
     .catch(() => activarFallbackOnline().then(() => false));
 }
