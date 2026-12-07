@@ -298,6 +298,9 @@ function configurarCierreManifiesto() {
         const alertaValidacion = document.getElementById('alerta-validacion');
         alertaValidacion.classList.add('hidden');
         alertaValidacion.textContent = '';
+        const resultadoGps = document.getElementById('resultado-gps');
+        resultadoGps.classList.add('hidden');
+        resultadoGps.textContent = '';
         return encolarSincronizacion();
       })
       .then(() => {
