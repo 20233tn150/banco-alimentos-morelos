@@ -71,13 +71,16 @@ function calcularDiasRestantes(fechaCaducidad) {
 /**
  * RN-02: Clasifica un lote según los días de vigencia.
  * - Menos de 0 días: 'merma_descarte' (no suma al peso aprovechable).
- * - De 0 a 2 días: 'consumo_inmediato' (alerta naranja).
- * - 3 días o más: 'apto' (verde).
+ * - De 0 a (días mínimos - 1): 'consumo_inmediato' (alerta naranja).
+ * - Días mínimos o más: 'apto' (verde).
  *
  * @param {string|Date} fechaCaducidad Fecha de caducidad del lote.
+ * @param {number} [diasMinimosVigencia] Días mínimos para ser 'apto' (por defecto 3).
  * @returns {{ estado: string, diasRestantes: number|null, error: string|null }}
  */
-export function evaluarSemaforoCaducidad(fechaCaducidad) {
+export function evaluarSemaforoCaducidad(fechaCaducidad, diasMinimosVigencia) {
+  const minimo = Number(diasMinimosVigencia);
+  const umbral = isFinite(minimo) && minimo >= 0 ? minimo : 3;
   const diasRestantes = calcularDiasRestantes(fechaCaducidad);
 
   if (diasRestantes === null) {
@@ -92,7 +95,7 @@ export function evaluarSemaforoCaducidad(fechaCaducidad) {
     return { estado: 'merma_descarte', diasRestantes: diasRestantes, error: null };
   }
 
-  if (diasRestantes <= 2) {
+  if (diasRestantes < umbral) {
     return { estado: 'consumo_inmediato', diasRestantes: diasRestantes, error: null };
   }
 

@@ -9,6 +9,8 @@ import {
 } from './business-rules.js';
 import { calcularResumenAcopio, renderizarTableroAcopio } from './dashboard-ui.js';
 import { guardarManifiesto, obtenerManifiestosPorEstado } from './db-helper.js';
+import { iniciarCamara, capturarYComprimir } from './camera-helper.js';
+import { validarLlegadaAnden } from './geo-helper.js';
 
 let deferredPrompt = null;
 let categoriasCache = [];
@@ -125,6 +127,10 @@ function cargarCatalogosIniciales() {
 // INTEGRANTE 4: Lógica de negocio, captura de lotes y tablero de acopio
 // ============================================================================
 
+let camaraStream = null;
+let evidenciaPendiente = null;
+let ubicacionValidada = null;
+
 /**
  * Conecta el formulario de lotes, el botón de cierre y el tablero con las
  * reglas puras de business-rules.js. No altera la navegación ni el App Shell.
@@ -149,6 +155,29 @@ function configurarModuloNegocio() {
 
   if (inputCaducidad) {
     inputCaducidad.addEventListener('change', actualizarSemaforoVistaPrevia);
+  }
+
+  const btnValidarGps = document.getElementById('btn-validar-gps');
+  if (btnValidarGps) {
+    btnValidarGps.addEventListener('click', manejarValidarGps);
+  }
+
+  const btnAbrirCamara = document.getElementById('btn-abrir-camara');
+  if (btnAbrirCamara) {
+    btnAbrirCamara.addEventListener('click', manejarAbrirCamara);
+  }
+
+  const btnCapturarFoto = document.getElementById('btn-capturar-foto');
+  if (btnCapturarFoto) {
+    btnCapturarFoto.addEventListener('click', manejarCapturarFoto);
+  }
+
+  if ('serviceWorker' in navigator && navigator.serviceWorker.addEventListener) {
+    navigator.serviceWorker.addEventListener('message', function (event) {
+      if (event.data && event.data.tipo === 'SYNC_COMPLETADO') {
+        actualizarTablero();
+      }
+    });
   }
 
   document.querySelectorAll('.tab-btn').forEach(function (boton) {
@@ -197,6 +226,8 @@ function actualizarVistaCategoria() {
       check.checked = false;
     }
   }
+
+  actualizarSemaforoVistaPrevia();
 }
 
 /**
@@ -225,7 +256,8 @@ function actualizarSemaforoVistaPrevia() {
     return;
   }
 
-  const resultado = evaluarSemaforoCaducidad(fecha);
+  const categoria = buscarCategoriaSeleccionada();
+  const resultado = evaluarSemaforoCaducidad(fecha, categoria ? categoria.diasMinimosVigencia : 3);
 
   if (punto) {
     if (resultado.estado === 'apto') {
@@ -269,6 +301,163 @@ function mostrarErrorSemaforo(mensaje) {
   }
 }
 
+function mostrarMensajeCamara(mensaje) {
+  const seccion = document.getElementById('seccion-camara');
+  if (!seccion) {
+    return;
+  }
+
+  let parrafo = document.getElementById('mensaje-camara');
+  if (!parrafo) {
+    parrafo = document.createElement('p');
+    parrafo.id = 'mensaje-camara';
+    seccion.appendChild(parrafo);
+  }
+
+  parrafo.textContent = mensaje;
+}
+
+function obtenerCoordenadasSucursal() {
+  const select = document.getElementById('select-sucursal');
+  if (!select || !select.value) {
+    return null;
+  }
+
+  const opcion = select.options[select.selectedIndex];
+  const lat = Number(opcion.getAttribute('data-lat'));
+  const lng = Number(opcion.getAttribute('data-lng'));
+
+  if (!isFinite(lat) || !isFinite(lng)) {
+    return null;
+  }
+
+  return { lat: lat, lng: lng };
+}
+
+function manejarValidarGps() {
+  const coordenadas = obtenerCoordenadasSucursal();
+  const resultado = document.getElementById('resultado-gps');
+  const campoJustificacion = document.getElementById('campo-justificacion-gps');
+
+  if (!coordenadas) {
+    if (resultado) {
+      resultado.textContent = 'Selecciona una sucursal con coordenadas.';
+      resultado.classList.remove('hidden');
+    }
+    return;
+  }
+
+  validarLlegadaAnden(coordenadas.lat, coordenadas.lng)
+    .then(function (respuesta) {
+      const coords = respuesta.coords || { lat: null, lng: null, precisionMetros: null };
+      ubicacionValidada = { coords: coords, validacion: respuesta.validacion };
+
+      const manifiesto = obtenerOCrearManifiesto();
+      if (manifiesto) {
+        manifiesto.coordenadasAnden = coords;
+        manifiesto.validacionUbicacion = respuesta.validacion;
+      }
+
+      if (!resultado) {
+        return;
+      }
+
+      resultado.classList.remove('hidden');
+
+      if (respuesta.validacion === 'en_anden') {
+        resultado.textContent = 'Ubicación validada en el andén (' + respuesta.distanciaMetros + ' m).';
+        if (campoJustificacion) {
+          campoJustificacion.classList.add('hidden');
+        }
+      } else if (respuesta.validacion === 'fuera_rango') {
+        resultado.textContent = 'Fuera de rango (' + respuesta.distanciaMetros + ' m). Usa el Plan B y justifica.';
+        if (campoJustificacion) {
+          campoJustificacion.classList.remove('hidden');
+        }
+      } else {
+        resultado.textContent = 'No se pudo validar el GPS. Usa el Plan B y justifica.';
+        if (campoJustificacion) {
+          campoJustificacion.classList.remove('hidden');
+        }
+      }
+    })
+    .catch(function (error) {
+      console.warn('[Negocio] No se pudo validar el GPS:', error);
+      ubicacionValidada = {
+        coords: { lat: null, lng: null, precisionMetros: null },
+        validacion: 'plan_b_manual'
+      };
+
+      if (resultado) {
+        resultado.textContent = 'No se pudo validar el GPS. Usa el Plan B y justifica.';
+        resultado.classList.remove('hidden');
+      }
+      if (campoJustificacion) {
+        campoJustificacion.classList.remove('hidden');
+      }
+    });
+}
+
+function manejarAbrirCamara() {
+  const video = document.getElementById('video-evidencia');
+  const contenedor = document.getElementById('contenedor-video');
+  if (!video || !contenedor) {
+    return;
+  }
+
+  if (camaraStream) {
+    camaraStream.getTracks().forEach(function (track) {
+      track.stop();
+    });
+    camaraStream = null;
+  }
+
+  iniciarCamara(video)
+    .then(function (stream) {
+      camaraStream = stream;
+      contenedor.classList.remove('hidden');
+      mostrarMensajeCamara('Cámara activa. Toma la foto de la evidencia.');
+    })
+    .catch(function (error) {
+      console.warn('[Negocio] No se pudo iniciar la cámara:', error);
+      mostrarMensajeCamara('No se pudo activar la cámara. Revisa los permisos del navegador.');
+    });
+}
+
+function manejarCapturarFoto() {
+  const video = document.getElementById('video-evidencia');
+  const preview = document.getElementById('preview-evidencia');
+  const contenedor = document.getElementById('contenedor-video');
+  if (!video || !preview) {
+    return;
+  }
+
+  capturarYComprimir(video, camaraStream)
+    .then(function (base64) {
+      evidenciaPendiente = base64;
+      preview.src = base64;
+      preview.classList.remove('hidden');
+
+      const manifiesto = obtenerOCrearManifiesto();
+      if (manifiesto) {
+        manifiesto.evidenciaFotoBase64 = base64;
+      }
+      camaraStream = null;
+      if (contenedor) {
+        contenedor.classList.add('hidden');
+      }
+      mostrarMensajeCamara('Evidencia capturada y comprimida a 800 px.');
+    })
+    .catch(function (error) {
+      console.warn('[Negocio] No se pudo capturar la foto:', error);
+      camaraStream = null;
+      if (contenedor) {
+        contenedor.classList.add('hidden');
+      }
+      mostrarMensajeCamara('No se pudo capturar la foto. Intenta de nuevo.');
+    });
+}
+
 /**
  * Crea el manifiesto en memoria la primera vez que se captura un lote o se
  * intenta cerrar. Los datos de GPS/los completa Integrante 3 al integrar su
@@ -302,15 +491,15 @@ function obtenerOCrearManifiesto() {
     idRecolector: idRecolector,
     timestampLlegada: Date.now(),
     timestampCierre: null,
-    coordenadasAnden: {
+    coordenadasAnden: ubicacionValidada ? ubicacionValidada.coords : {
       lat: null,
       lng: null,
       precisionMetros: null
     },
-    validacionUbicacion: 'plan_b_manual',
+    validacionUbicacion: ubicacionValidada ? ubicacionValidada.validacion : 'plan_b_manual',
     justificacionUbicacion: inputJustificacion ? inputJustificacion.value.trim() : '',
     lotes: [],
-    evidenciaFotoBase64: null,
+    evidenciaFotoBase64: evidenciaPendiente,
     estatusSync: 'en_carga'
   };
 
@@ -374,7 +563,7 @@ function manejarAgregarLote(event) {
     return;
   }
 
-  const semaforo = evaluarSemaforoCaducidad(fechaCaducidad);
+  const semaforo = evaluarSemaforoCaducidad(fechaCaducidad, categoria.diasMinimosVigencia);
   const pesos = calcularPesoNeto(pesoBruto, pesoMerma, semaforo.estado);
 
   if (!pesos.valido) {
@@ -526,6 +715,10 @@ function persistirManifiesto() {
  * previa. También admite que ya esté guardada en el manifiesto.
  */
 function obtenerEvidenciaActual() {
+  if (evidenciaPendiente) {
+    return evidenciaPendiente;
+  }
+
   if (manifiestoEnCurso && manifiestoEnCurso.evidenciaFotoBase64) {
     return manifiestoEnCurso.evidenciaFotoBase64;
   }
@@ -565,6 +758,11 @@ function manejarCerrarManifiesto() {
   if (!manifiesto) {
     mostrarAlertaCierre('Selecciona recolector y sucursal para iniciar el manifiesto.', 'error');
     return;
+  }
+
+  const inputJustificacion = document.getElementById('input-justificacion');
+  if (inputJustificacion) {
+    manifiesto.justificacionUbicacion = inputJustificacion.value.trim();
   }
 
   manifiesto.evidenciaFotoBase64 = obtenerEvidenciaActual();
@@ -639,6 +837,30 @@ function reiniciarManifiesto() {
     preview.removeAttribute('src');
     preview.classList.add('hidden');
   }
+
+  const contenedorVideo = document.getElementById('contenedor-video');
+  if (contenedorVideo) {
+    contenedorVideo.classList.add('hidden');
+  }
+
+  const mensajeCamara = document.getElementById('mensaje-camara');
+  if (mensajeCamara) {
+    mensajeCamara.textContent = '';
+  }
+
+  const resultadoGps = document.getElementById('resultado-gps');
+  if (resultadoGps) {
+    resultadoGps.classList.add('hidden');
+  }
+
+  const campoJustificacion = document.getElementById('campo-justificacion-gps');
+  if (campoJustificacion) {
+    campoJustificacion.classList.add('hidden');
+  }
+
+  camaraStream = null;
+  evidenciaPendiente = null;
+  ubicacionValidada = null;
 }
 
 /**
