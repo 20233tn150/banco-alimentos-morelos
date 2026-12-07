@@ -1,8 +1,8 @@
 // Service Worker - BancoAlimentos Morelos
 // RESTRICCIÓN: Cero async/await. Solo Promises (.then / .catch).
 
-const CACHE_APP_SHELL = 'bam-shell-v6';
-const CACHE_CATALOGOS = 'bam-catalogos-v1';
+const CACHE_APP_SHELL = 'bam-shell-v7';
+const CACHE_CATALOGOS = 'bam-catalogos-v2';
 const CACHE_MANIFIESTOS = 'bam-manifiestos-v1';
 
 const TTL_CATALOGOS_MS = 24 * 60 * 60 * 1000; // 24 horas
