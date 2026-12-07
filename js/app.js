@@ -40,29 +40,45 @@ function configurarInstalacionPWA() {
   const btnInstalar = document.getElementById('btn-instalacion-pwa');
   const guiaIos = document.getElementById('guia-ios');
 
+  const mostrarBanner = () => {
+    if (banner) {
+      banner.classList.remove('hidden');
+    }
+    if (btnInstalar) {
+      btnInstalar.classList.remove('hidden');
+    }
+  };
+
   // Android / Chrome
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     deferredPrompt = e;
-    banner.classList.remove('hidden');
-    btnInstalar.classList.remove('hidden');
+    mostrarBanner();
   });
 
-  btnInstalar.addEventListener('click', () => {
-    if (!deferredPrompt) return;
-    deferredPrompt.prompt();
-    deferredPrompt.userChoice.then(() => {
-      deferredPrompt = null;
-      banner.classList.add('hidden');
+  if (btnInstalar) {
+    btnInstalar.addEventListener('click', () => {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      deferredPrompt.userChoice.then(() => {
+        deferredPrompt = null;
+        if (banner) {
+          banner.classList.add('hidden');
+        }
+      });
     });
-  });
+  }
 
   // Detección iOS / Safari
   const esIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
   const esStandalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   if (esIOS && !esStandalone) {
-    banner.classList.remove('hidden');
-    guiaIos.classList.remove('hidden');
+    if (banner) {
+      banner.classList.remove('hidden');
+    }
+    if (guiaIos) {
+      guiaIos.classList.remove('hidden');
+    }
   }
 }
 
