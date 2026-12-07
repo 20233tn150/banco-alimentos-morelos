@@ -1,13 +1,25 @@
 // ORQUESTADOR PRINCIPAL - Registro de SW, Instalabilidad y Navegación (Integrante 1 + Equipo)
 // RESTRICCIÓN: Cero async/await.
 
+import {
+  evaluarSemaforoCaducidad,
+  calcularPesoNeto,
+  validarLote,
+  requiereEvidenciaFoto
+} from './business-rules.js';
+import { calcularResumenAcopio, renderizarTableroAcopio } from './dashboard-ui.js';
+import { guardarManifiesto, obtenerManifiestosPorEstado } from './db-helper.js';
+
 let deferredPrompt = null;
+let categoriasCache = [];
+let manifiestoEnCurso = null;
 
 document.addEventListener('DOMContentLoaded', () => {
   registrarServiceWorker();
   configurarInstalacionPWA();
   configurarEstadoRed();
   configurarNavegacion();
+  configurarModuloNegocio();
   cargarCatalogosIniciales();
 });
 
@@ -81,7 +93,7 @@ function configurarNavegacion() {
 }
 
 function cargarCatalogosIniciales() {
-  Promise.all([
+  return Promise.all([
     fetch('./data/recolectores.json').then((r) => r.json()),
     fetch('./data/cadenas.json').then((r) => r.json()),
     fetch('./data/categorias.json').then((r) => r.json())
@@ -101,6 +113,563 @@ function cargarCatalogosIniciales() {
       categorias.forEach((cat) => {
         selCat.innerHTML += `<option value="${cat.idCategoria}" data-frio="${cat.requiereRefrigeracion}">${cat.nombreCategoria}</option>`;
       });
+
+      categoriasCache = Array.isArray(categorias) ? categorias : [];
+      actualizarVistaCategoria();
+      actualizarSemaforoVistaPrevia();
     })
     .catch((err) => console.error('Error cargando catálogos:', err));
+}
+
+// ============================================================================
+// INTEGRANTE 4: Lógica de negocio, captura de lotes y tablero de acopio
+// ============================================================================
+
+/**
+ * Conecta el formulario de lotes, el botón de cierre y el tablero con las
+ * reglas puras de business-rules.js. No altera la navegación ni el App Shell.
+ */
+function configurarModuloNegocio() {
+  const formLote = document.getElementById('form-lote');
+  const btnCerrar = document.getElementById('btn-cerrar-manifiesto');
+  const selectCategoria = document.getElementById('select-categoria');
+  const inputCaducidad = document.getElementById('input-caducidad');
+
+  if (formLote) {
+    formLote.addEventListener('submit', manejarAgregarLote);
+  }
+
+  if (btnCerrar) {
+    btnCerrar.addEventListener('click', manejarCerrarManifiesto);
+  }
+
+  if (selectCategoria) {
+    selectCategoria.addEventListener('change', actualizarVistaCategoria);
+  }
+
+  if (inputCaducidad) {
+    inputCaducidad.addEventListener('change', actualizarSemaforoVistaPrevia);
+  }
+
+  document.querySelectorAll('.tab-btn').forEach(function (boton) {
+    boton.addEventListener('click', function () {
+      if (boton.dataset.view === 'vista-tablero') {
+        actualizarTablero();
+      }
+    });
+  });
+
+  actualizarTablero();
+}
+
+/**
+ * Busca en el catálogo la categoría seleccionada en el formulario.
+ */
+function buscarCategoriaSeleccionada() {
+  const select = document.getElementById('select-categoria');
+  if (!select || !select.value) {
+    return null;
+  }
+
+  return categoriasCache.filter(function (categoria) {
+    return categoria.idCategoria === select.value;
+  })[0] || null;
+}
+
+/**
+ * RN-04 visual: muestra el checkbox de cadena de frío solo cuando la
+ * categoría seleccionada requiere refrigeración.
+ */
+function actualizarVistaCategoria() {
+  const categoria = buscarCategoriaSeleccionada();
+  const caja = document.getElementById('box-cadena-frio');
+  const check = document.getElementById('check-cadena-frio');
+
+  if (!caja) {
+    return;
+  }
+
+  if (categoria && categoria.requiereRefrigeracion === true) {
+    caja.classList.remove('hidden');
+  } else {
+    caja.classList.add('hidden');
+    if (check) {
+      check.checked = false;
+    }
+  }
+}
+
+/**
+ * RN-02 visual: actualiza el semáforo del formulario mientras se captura
+ * la fecha de caducidad.
+ */
+function actualizarSemaforoVistaPrevia() {
+  const caja = document.getElementById('alerta-semaforo');
+  const input = document.getElementById('input-caducidad');
+
+  if (!caja) {
+    return;
+  }
+
+  const punto = caja.querySelector('.semaforo-dot');
+  const texto = caja.querySelector('span:not(.semaforo-dot)');
+  const fecha = input ? input.value : '';
+
+  if (!fecha) {
+    if (punto) {
+      punto.style.background = 'var(--warning)';
+    }
+    if (texto) {
+      texto.textContent = 'Semáforo sanitario: Pendiente';
+    }
+    return;
+  }
+
+  const resultado = evaluarSemaforoCaducidad(fecha);
+
+  if (punto) {
+    if (resultado.estado === 'apto') {
+      punto.style.background = 'var(--success)';
+    } else if (resultado.estado === 'consumo_inmediato') {
+      punto.style.background = 'var(--warning)';
+    } else {
+      punto.style.background = 'var(--danger)';
+    }
+  }
+
+  if (!texto) {
+    return;
+  }
+
+  if (resultado.error) {
+    texto.textContent = 'Semáforo sanitario: ' + resultado.error;
+  } else if (resultado.estado === 'apto') {
+    texto.textContent = 'Semáforo sanitario: Apto (' + resultado.diasRestantes + ' días)';
+  } else if (resultado.estado === 'consumo_inmediato') {
+    texto.textContent = 'Semáforo sanitario: Consumo inmediato (' + resultado.diasRestantes + ' días)';
+  } else {
+    texto.textContent = 'Semáforo sanitario: Merma / descarte (caducado)';
+  }
+}
+
+function mostrarErrorSemaforo(mensaje) {
+  const caja = document.getElementById('alerta-semaforo');
+  if (!caja) {
+    return;
+  }
+
+  const punto = caja.querySelector('.semaforo-dot');
+  const texto = caja.querySelector('span:not(.semaforo-dot)');
+
+  if (punto) {
+    punto.style.background = 'var(--danger)';
+  }
+  if (texto) {
+    texto.textContent = mensaje;
+  }
+}
+
+/**
+ * Crea el manifiesto en memoria la primera vez que se captura un lote o se
+ * intenta cerrar. Los datos de GPS/los completa Integrante 3 al integrar su
+ * módulo; aquí se usa Plan B manual como valor seguro por defecto.
+ */
+function obtenerOCrearManifiesto() {
+  if (manifiestoEnCurso) {
+    return manifiestoEnCurso;
+  }
+
+  const selectRecolector = document.getElementById('select-recolector');
+  const selectSucursal = document.getElementById('select-sucursal');
+  const idRecolector = selectRecolector ? selectRecolector.value : '';
+  const idSucursal = selectSucursal ? selectSucursal.value : '';
+
+  if (!idRecolector || !idSucursal) {
+    return null;
+  }
+
+  const inputJustificacion = document.getElementById('input-justificacion');
+
+  // Al iniciar un manifiesto nuevo se limpia cualquier mensaje del cierre anterior.
+  const alertaAnterior = document.getElementById('alerta-cierre');
+  if (alertaAnterior) {
+    alertaAnterior.remove();
+  }
+
+  manifiestoEnCurso = {
+    folioDonacion: generarFolioDonacion(),
+    idSucursal: idSucursal,
+    idRecolector: idRecolector,
+    timestampLlegada: Date.now(),
+    timestampCierre: null,
+    coordenadasAnden: {
+      lat: null,
+      lng: null,
+      precisionMetros: null
+    },
+    validacionUbicacion: 'plan_b_manual',
+    justificacionUbicacion: inputJustificacion ? inputJustificacion.value.trim() : '',
+    lotes: [],
+    evidenciaFotoBase64: null,
+    estatusSync: 'en_carga'
+  };
+
+  return manifiestoEnCurso;
+}
+
+function generarFolioDonacion() {
+  const ahora = new Date();
+  const anio = ahora.getFullYear();
+  const mes = String(ahora.getMonth() + 1).padStart(2, '0');
+  const dia = String(ahora.getDate()).padStart(2, '0');
+  const consecutivo = String(Math.floor(Math.random() * 900) + 100);
+
+  return 'MAN-' + anio + mes + dia + '-' + consecutivo;
+}
+
+function generarIdLote() {
+  return 'LOTE-' + Date.now() + '-' + Math.floor(Math.random() * 1000);
+}
+
+/**
+ * RN-02, RN-03 y RN-04: valida el formulario, clasifica el lote y lo agrega
+ * al manifiesto en carga.
+ */
+function manejarAgregarLote(event) {
+  event.preventDefault();
+
+  if (categoriasCache.length === 0) {
+    mostrarErrorSemaforo('Los catálogos aún se están cargando. Intenta de nuevo.');
+    return;
+  }
+
+  const idCategoria = document.getElementById('select-categoria').value;
+  const categoria = categoriasCache.filter(function (cat) {
+    return cat.idCategoria === idCategoria;
+  })[0] || null;
+  const descripcion = document.getElementById('input-descripcion').value.trim();
+  const cajas = Number(document.getElementById('input-cajas').value);
+  const fechaCaducidad = document.getElementById('input-caducidad').value;
+  const pesoBruto = Number(document.getElementById('input-peso-bruto').value);
+  const pesoMerma = Number(document.getElementById('input-peso-merma').value);
+  const cadenaFrio = document.getElementById('check-cadena-frio').checked;
+
+  if (!categoria) {
+    mostrarErrorSemaforo('Selecciona una categoría válida.');
+    return;
+  }
+
+  if (!descripcion) {
+    mostrarErrorSemaforo('Escribe la descripción del producto.');
+    return;
+  }
+
+  if (!isFinite(cajas) || cajas <= 0) {
+    mostrarErrorSemaforo('La cantidad de cajas debe ser mayor a 0.');
+    return;
+  }
+
+  if (!fechaCaducidad) {
+    mostrarErrorSemaforo('Selecciona la fecha de caducidad.');
+    return;
+  }
+
+  const semaforo = evaluarSemaforoCaducidad(fechaCaducidad);
+  const pesos = calcularPesoNeto(pesoBruto, pesoMerma, semaforo.estado);
+
+  if (!pesos.valido) {
+    mostrarErrorSemaforo(pesos.error);
+    return;
+  }
+
+  const lote = {
+    idLote: generarIdLote(),
+    idCategoria: idCategoria,
+    descripcionProducto: descripcion,
+    cantidadCajas: cajas,
+    pesoBrutoKg: pesoBruto,
+    pesoMermaKg: pesoMerma,
+    pesoNetoAprovechableKg: pesos.pesoNetoKg,
+    fechaCaducidad: fechaCaducidad,
+    estadoSanitario: semaforo.estado,
+    cadenaFrioConfirmada: cadenaFrio === true
+  };
+
+  const validacion = validarLote(lote, categoria);
+  if (!validacion.valido) {
+    mostrarErrorSemaforo(validacion.errores.join(' '));
+    return;
+  }
+
+  const manifiesto = obtenerOCrearManifiesto();
+  if (!manifiesto) {
+    mostrarErrorSemaforo('Selecciona recolector y sucursal antes de capturar lotes.');
+    return;
+  }
+
+  manifiesto.lotes.push(lote);
+  renderizarLotesEnCarga();
+
+  const formulario = document.getElementById('form-lote');
+  if (formulario) {
+    formulario.reset();
+  }
+  actualizarVistaCategoria();
+  actualizarSemaforoVistaPrevia();
+
+  persistirManifiesto().then(function () {
+    actualizarTablero();
+  });
+}
+
+function etiquetaSemaforo(estadoSanitario) {
+  if (estadoSanitario === 'apto') {
+    return 'APTO';
+  }
+  if (estadoSanitario === 'consumo_inmediato') {
+    return 'CONSUMO INMEDIATO';
+  }
+  return 'DESCARTE';
+}
+
+function renderizarLotesEnCarga() {
+  const lista = document.getElementById('lista-lotes');
+  if (!lista) {
+    return;
+  }
+
+  lista.textContent = '';
+
+  const lotes = manifiestoEnCurso && Array.isArray(manifiestoEnCurso.lotes)
+    ? manifiestoEnCurso.lotes
+    : [];
+
+  if (lotes.length === 0) {
+    const vacio = document.createElement('li');
+    vacio.textContent = 'Aún no hay lotes en este manifiesto.';
+    lista.appendChild(vacio);
+    actualizarResumenPesos();
+    return;
+  }
+
+  lotes.forEach(function (lote) {
+    const item = document.createElement('li');
+
+    const detalle = document.createElement('span');
+    const categoria = categoriasCache.filter(function (cat) {
+      return cat.idCategoria === lote.idCategoria;
+    })[0];
+    const nombreCategoria = categoria ? categoria.nombreCategoria : lote.idCategoria;
+    detalle.textContent = lote.descripcionProducto + ' · ' + nombreCategoria +
+      ' · ' + lote.pesoNetoAprovechableKg + ' kg neto';
+
+    const etiqueta = document.createElement('strong');
+    etiqueta.textContent = etiquetaSemaforo(lote.estadoSanitario);
+
+    if (lote.estadoSanitario === 'apto') {
+      etiqueta.style.color = 'var(--success)';
+    } else if (lote.estadoSanitario === 'consumo_inmediato') {
+      etiqueta.style.color = 'var(--warning)';
+    } else {
+      etiqueta.style.color = 'var(--danger)';
+    }
+
+    item.appendChild(detalle);
+    item.appendChild(etiqueta);
+    lista.appendChild(item);
+  });
+
+  actualizarResumenPesos();
+}
+
+function redondearKg(valor) {
+  return Math.round(valor * 10) / 10;
+}
+
+function actualizarResumenPesos() {
+  const resumen = document.getElementById('resumen-pesos');
+  if (!resumen) {
+    return;
+  }
+
+  const manifiestos = manifiestoEnCurso ? [manifiestoEnCurso] : [];
+  const datos = calcularResumenAcopio(manifiestos);
+
+  resumen.textContent =
+    'Bruto: ' + redondearKg(datos.totalBrutoKg) + ' kg | ' +
+    'Merma: ' + redondearKg(datos.totalMermaKg) + ' kg | ' +
+    'Neto Apto: ' + redondearKg(datos.totalAprovechableKg) + ' kg';
+}
+
+/**
+ * Guarda el borrador del manifiesto en IndexedDB. Si el módulo de persistencia
+ * todavía no está implementado, se avisa en consola y la captura continúa en
+ * memoria para no bloquear el trabajo de campo.
+ */
+function persistirManifiesto() {
+  if (!manifiestoEnCurso) {
+    return Promise.resolve(false);
+  }
+
+  return guardarManifiesto(manifiestoEnCurso)
+    .then(function () {
+      return true;
+    })
+    .catch(function (error) {
+      console.warn('[Negocio] No se pudo guardar el borrador en IndexedDB:', error);
+      return false;
+    });
+}
+
+/**
+ * Toma la evidencia que el módulo de cámara (Integrante 3) dejó en la vista
+ * previa. También admite que ya esté guardada en el manifiesto.
+ */
+function obtenerEvidenciaActual() {
+  if (manifiestoEnCurso && manifiestoEnCurso.evidenciaFotoBase64) {
+    return manifiestoEnCurso.evidenciaFotoBase64;
+  }
+
+  const preview = document.getElementById('preview-evidencia');
+  if (preview && preview.src && preview.src.indexOf('data:image') === 0) {
+    return preview.src;
+  }
+
+  return null;
+}
+
+function mostrarAlertaCierre(mensaje, tipo) {
+  const boton = document.getElementById('btn-cerrar-manifiesto');
+  if (!boton || !boton.parentNode) {
+    return;
+  }
+
+  let alerta = document.getElementById('alerta-cierre');
+  if (!alerta) {
+    alerta = document.createElement('div');
+    alerta.id = 'alerta-cierre';
+    boton.parentNode.insertBefore(alerta, boton);
+  }
+
+  alerta.className = 'alert ' + (tipo === 'ok' ? 'alert-ok' : 'alert-error');
+  alerta.textContent = mensaje;
+}
+
+/**
+ * RN-05 y RN-07: cierra el manifiesto. Exige evidencia fotográfica cuando la
+ * merma supera el 15% o cuando la entrega queda en 0 kg. Al cerrar, pasa a
+ * 'pendiente' en el Outbox.
+ */
+function manejarCerrarManifiesto() {
+  const manifiesto = obtenerOCrearManifiesto();
+  if (!manifiesto) {
+    mostrarAlertaCierre('Selecciona recolector y sucursal para iniciar el manifiesto.', 'error');
+    return;
+  }
+
+  manifiesto.evidenciaFotoBase64 = obtenerEvidenciaActual();
+
+  const evidencia = requiereEvidenciaFoto(manifiesto);
+  if (evidencia.obligatoria && !manifiesto.evidenciaFotoBase64) {
+    mostrarAlertaCierre(
+      'No se puede cerrar: se requiere evidencia fotográfica. ' + evidencia.motivo,
+      'error'
+    );
+    return;
+  }
+
+  manifiesto.timestampCierre = Date.now();
+  manifiesto.estatusSync = 'pendiente';
+
+  const boton = document.getElementById('btn-cerrar-manifiesto');
+  if (boton) {
+    boton.disabled = true;
+  }
+
+  guardarManifiesto(manifiesto)
+    .then(function () {
+      mostrarAlertaCierre(
+        'Manifiesto ' + manifiesto.folioDonacion + ' cerrado y enviado al Outbox.',
+        'ok'
+      );
+      reiniciarManifiesto();
+      actualizarTablero();
+    })
+    .catch(function (error) {
+      manifiesto.estatusSync = 'en_carga';
+      manifiesto.timestampCierre = null;
+      console.error('[Negocio] No se pudo cerrar el manifiesto:', error);
+      mostrarAlertaCierre(
+        'No se pudo guardar el manifiesto. Revisa el módulo de persistencia e intenta de nuevo.',
+        'error'
+      );
+    })
+    .then(function () {
+      if (boton) {
+        boton.disabled = false;
+      }
+    });
+}
+
+function reiniciarManifiesto() {
+  manifiestoEnCurso = null;
+
+  const lista = document.getElementById('lista-lotes');
+  if (lista) {
+    lista.textContent = '';
+  }
+
+  actualizarResumenPesos();
+
+  const formulario = document.getElementById('form-lote');
+  if (formulario) {
+    formulario.reset();
+  }
+
+  const check = document.getElementById('check-cadena-frio');
+  if (check) {
+    check.checked = false;
+  }
+
+  actualizarVistaCategoria();
+  actualizarSemaforoVistaPrevia();
+
+  const preview = document.getElementById('preview-evidencia');
+  if (preview) {
+    preview.removeAttribute('src');
+    preview.classList.add('hidden');
+  }
+}
+
+/**
+ * Carga los manifiestos locales y sincronizados con Promise.all y pinta el
+ * tablero. Si IndexedDB aún no está implementado, muestra el manifiesto en
+ * memoria y registra el aviso en consola.
+ */
+function actualizarTablero() {
+  const contenedor = document.getElementById('contenedor-tablero');
+  if (!contenedor) {
+    return;
+  }
+
+  contenedor.textContent = 'Cargando métricas de acopio...';
+
+  Promise.all([
+    obtenerManifiestosPorEstado('en_carga'),
+    obtenerManifiestosPorEstado('pendiente'),
+    obtenerManifiestosPorEstado('sincronizado')
+  ])
+    .then(function (resultados) {
+      const enCarga = Array.isArray(resultados[0]) ? resultados[0] : [];
+      const pendientes = Array.isArray(resultados[1]) ? resultados[1] : [];
+      const sincronizados = Array.isArray(resultados[2]) ? resultados[2] : [];
+      const todos = enCarga.concat(pendientes, sincronizados);
+
+      renderizarTableroAcopio(contenedor, todos);
+    })
+    .catch(function (error) {
+      console.warn('[Tablero] No se pudo leer IndexedDB. Se muestra el manifiesto en memoria:', error);
+      const enMemoria = manifiestoEnCurso ? [manifiestoEnCurso] : [];
+      renderizarTableroAcopio(contenedor, enMemoria);
+    });
 }
