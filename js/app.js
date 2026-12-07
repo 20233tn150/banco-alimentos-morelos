@@ -23,8 +23,75 @@ document.addEventListener('DOMContentLoaded', () => {
   configurarEstadoRed();
   configurarNavegacion();
   configurarModuloNegocio();
-  cargarCatalogosIniciales();
+  cargarCatalogosIniciales().then(restaurarBorrador);
+  reanudarSincronizacionPendiente();
 });
+
+/**
+ * RN-07: si la app se cerró con un manifiesto en carga, se recupera el
+ * borrador más reciente de IndexedDB para continuar capturando lotes.
+ */
+function restaurarBorrador() {
+  return obtenerManifiestosPorEstado('en_carga')
+    .then(function (borradores) {
+      if (!borradores || borradores.length === 0 || manifiestoEnCurso) {
+        return;
+      }
+
+      const borrador = borradores.slice().sort(function (a, b) {
+        return (b.timestampLlegada || 0) - (a.timestampLlegada || 0);
+      })[0];
+
+      manifiestoEnCurso = borrador;
+      ubicacionValidada = {
+        coords: borrador.coordenadasAnden,
+        validacion: borrador.validacionUbicacion
+      };
+      evidenciaPendiente = borrador.evidenciaFotoBase64 || null;
+
+      const selRec = document.getElementById('select-recolector');
+      const selSuc = document.getElementById('select-sucursal');
+      if (selRec) selRec.value = borrador.idRecolector;
+      if (selSuc) selSuc.value = borrador.idSucursal;
+
+      const inputJustificacion = document.getElementById('input-justificacion');
+      if (inputJustificacion && borrador.observacionesRecoleccion) {
+        inputJustificacion.value = borrador.observacionesRecoleccion;
+        document.getElementById('campo-justificacion-gps').classList.remove('hidden');
+      }
+
+      if (evidenciaPendiente) {
+        const preview = document.getElementById('preview-evidencia');
+        if (preview) {
+          preview.src = evidenciaPendiente;
+          preview.classList.remove('hidden');
+        }
+      }
+
+      renderizarLotesEnCarga();
+      mostrarNotificacion('Se recuperó el manifiesto en carga ' + borrador.folioDonacion + '.', 'ok');
+    })
+    .catch(function (error) {
+      console.warn('[Negocio] No se pudo recuperar el borrador:', error);
+    });
+}
+
+/**
+ * Al abrir la app, si quedaron manifiestos 'pendiente' (por ejemplo en iOS,
+ * donde no existe SyncManager y la app se cerró sin red), se vuelve a encolar.
+ */
+function reanudarSincronizacionPendiente() {
+  obtenerManifiestosPorEstado('pendiente')
+    .then(function (pendientes) {
+      if (pendientes && pendientes.length > 0) {
+        return encolarSincronizacion();
+      }
+      return false;
+    })
+    .catch(function (error) {
+      console.warn('[Sync] No se pudieron revisar los pendientes:', error);
+    });
+}
 
 function registrarServiceWorker() {
   if ('serviceWorker' in navigator) {
@@ -167,6 +234,32 @@ function configurarModuloNegocio() {
   if (inputCaducidad) {
     inputCaducidad.addEventListener('change', actualizarSemaforoVistaPrevia);
   }
+
+  // Si cambia la sucursal o el recolector, el manifiesto en carga se actualiza
+  // y la ubicación debe validarse de nuevo contra el andén correcto.
+  ['select-sucursal', 'select-recolector'].forEach(function (id) {
+    const select = document.getElementById(id);
+    if (!select) {
+      return;
+    }
+    select.addEventListener('change', function () {
+      if (id === 'select-sucursal') {
+        ubicacionValidada = null;
+        mostrarResultadoGps('', 'info', null);
+        document.getElementById('resultado-gps').classList.add('hidden');
+      }
+      if (!manifiestoEnCurso) {
+        return;
+      }
+      manifiestoEnCurso.idSucursal = document.getElementById('select-sucursal').value;
+      manifiestoEnCurso.idRecolector = document.getElementById('select-recolector').value;
+      if (id === 'select-sucursal') {
+        manifiestoEnCurso.validacionUbicacion = 'manual_anden';
+        manifiestoEnCurso.coordenadasAnden = { lat: null, lng: null, precisionMetros: null };
+      }
+      persistirManifiesto();
+    });
+  });
 
   const btnValidarGps = document.getElementById('btn-validar-gps');
   if (btnValidarGps) {
@@ -361,7 +454,21 @@ function obtenerCoordenadasSucursal() {
   return { lat: lat, lng: lng };
 }
 
-function mostrarResultadoGps(mensaje, tipo, mostrarJustificacion) {
+// Textos del campo de justificación según RN-01:
+// fuera_rango -> justificación escrita; manual_anden -> folio físico de acceso (Plan B).
+const TEXTOS_JUSTIFICACION = {
+  fuera_rango: {
+    etiqueta: 'Justificación de llegada fuera de rango',
+    placeholder: 'Ej. El andén de proveedores está en la calle posterior'
+  },
+  manual_anden: {
+    etiqueta: 'Folio físico de acceso de proveedores (Plan B)',
+    placeholder: 'Ej. Folio #4821 - Andén subterráneo'
+  }
+};
+
+// modoJustificacion: null (oculto) | 'fuera_rango' | 'manual_anden'
+function mostrarResultadoGps(mensaje, tipo, modoJustificacion) {
   const resultado = document.getElementById('resultado-gps');
   const campoJustificacion = document.getElementById('campo-justificacion-gps');
 
@@ -371,25 +478,37 @@ function mostrarResultadoGps(mensaje, tipo, mostrarJustificacion) {
     resultado.textContent = mensaje;
   }
   if (campoJustificacion) {
-    campoJustificacion.classList.toggle('hidden', !mostrarJustificacion);
+    campoJustificacion.classList.toggle('hidden', !modoJustificacion);
+  }
+
+  const textos = TEXTOS_JUSTIFICACION[modoJustificacion];
+  if (textos) {
+    const etiqueta = document.querySelector('label[for="input-justificacion"]');
+    const input = document.getElementById('input-justificacion');
+    if (etiqueta) {
+      etiqueta.textContent = textos.etiqueta;
+    }
+    if (input) {
+      input.placeholder = textos.placeholder;
+    }
   }
 }
 
 function describirMotivoPlanB(respuesta) {
-  const base = 'No se pudo confirmar tu ubicación automáticamente. ';
-  const cierre = ' Registra el folio físico de acceso del andén en el campo de abajo para continuar.';
+  const cierre = ' Captura el folio físico de acceso de proveedores para continuar.';
 
   switch (respuesta.motivo) {
     case 'permiso_denegado':
-      return base + 'El permiso de ubicación está bloqueado en el navegador. Actívalo en la configuración del sitio o usa el folio físico.' + cierre;
+      return 'El permiso de ubicación está bloqueado. Actívalo en la configuración del navegador y vuelve a validar.' + cierre;
     case 'baja_precision':
-      return base + 'La señal GPS es débil (precisión ±' + respuesta.coords.precisionMetros + ' m; se requieren 50 m o menos).' + cierre;
+      return 'Señal GPS insuficiente: precisión de ±' + respuesta.coords.precisionMetros +
+        ' m (se requieren 50 m o menos). Sal a cielo abierto y vuelve a validar.' + cierre;
     case 'no_soportado':
-      return base + 'Este dispositivo no admite geolocalización.' + cierre;
+      return 'Este dispositivo no admite geolocalización.' + cierre;
     case 'timeout':
-      return base + 'Se agotó el tiempo de espera de la señal GPS.' + cierre;
+      return 'No se obtuvo señal GPS a tiempo, algo común en andenes subterráneos.' + cierre;
     default:
-      return base + 'No hay señal GPS disponible, por ejemplo en un andén subterráneo.' + cierre;
+      return 'No hay señal GPS disponible en este punto.' + cierre;
   }
 }
 
@@ -398,7 +517,7 @@ function manejarValidarGps() {
   const boton = document.getElementById('btn-validar-gps');
 
   if (!coordenadas) {
-    mostrarResultadoGps('Selecciona una cadena y sucursal para validar la ubicación.', 'error', false);
+    mostrarResultadoGps('Selecciona una cadena y sucursal para validar la ubicación.', 'error', null);
     return;
   }
 
@@ -406,7 +525,7 @@ function manejarValidarGps() {
     boton.disabled = true;
     boton.textContent = 'Obteniendo ubicación…';
   }
-  mostrarResultadoGps('Buscando señal GPS. Esto puede tardar unos segundos.', 'info', false);
+  mostrarResultadoGps('Buscando señal GPS. Esto puede tardar unos segundos.', 'info', null);
 
   validarLlegadaAnden(coordenadas.lat, coordenadas.lng)
     .then(function (respuesta) {
@@ -423,17 +542,17 @@ function manejarValidarGps() {
         mostrarResultadoGps(
           'Ubicación confirmada en el andén (a ' + respuesta.distanciaMetros + ' m de la sucursal, precisión ±' + coords.precisionMetros + ' m).',
           'ok',
-          false
+          null
         );
       } else if (respuesta.validacion === 'fuera_rango') {
         mostrarResultadoGps(
           'Estás a ' + respuesta.distanciaMetros + ' m de la sucursal (máximo permitido: 150 m). ' +
-          'Acércate al andén y vuelve a validar, o registra el folio físico de acceso para continuar.',
+          'Acércate al andén y vuelve a validar, o escribe una justificación para continuar.',
           'error',
-          true
+          'fuera_rango'
         );
       } else {
-        mostrarResultadoGps(describirMotivoPlanB(respuesta), 'error', true);
+        mostrarResultadoGps(describirMotivoPlanB(respuesta), 'error', 'manual_anden');
       }
     })
     .catch(function (error) {
@@ -442,7 +561,7 @@ function manejarValidarGps() {
         coords: { lat: null, lng: null, precisionMetros: null },
         validacion: 'manual_anden'
       };
-      mostrarResultadoGps(describirMotivoPlanB({ motivo: 'sin_senal' }), 'error', true);
+      mostrarResultadoGps(describirMotivoPlanB({ motivo: 'sin_senal' }), 'error', 'manual_anden');
     })
     .then(function () {
       if (boton) {
@@ -451,6 +570,7 @@ function manejarValidarGps() {
       }
     });
 }
+
 function manejarAbrirCamara() {
   const video = document.getElementById('video-evidencia');
   const contenedor = document.getElementById('contenedor-video');
@@ -848,9 +968,23 @@ function manejarCerrarManifiesto() {
 
   if (manifiesto.validacionUbicacion !== 'en_anden' && !justificacion) {
     mostrarAlertaCierre(
-      'Debes justificar la ubicación con el folio físico del andén para cerrar el manifiesto.',
+      manifiesto.validacionUbicacion === 'fuera_rango'
+        ? 'No se puede cerrar: la llegada quedó fuera de rango. Escribe la justificación de ubicación.'
+        : 'No se puede cerrar: valida la ubicación en el andén o captura el folio físico de acceso (Plan B).',
       'error'
     );
+    const campoJustificacion = document.getElementById('campo-justificacion-gps');
+    if (campoJustificacion) {
+      campoJustificacion.classList.remove('hidden');
+      mostrarResultadoGps(
+        manifiesto.validacionUbicacion === 'fuera_rango'
+          ? 'Ubicación fuera de rango: se requiere justificación escrita.'
+          : 'Sin validación GPS: captura el folio físico de acceso de proveedores.',
+        'error',
+        manifiesto.validacionUbicacion === 'fuera_rango' ? 'fuera_rango' : 'manual_anden'
+      );
+      document.getElementById('input-justificacion').focus();
+    }
     return;
   }
 
@@ -886,9 +1020,9 @@ function manejarCerrarManifiesto() {
         .then(function (registrado) {
           console.log('[Negocio] Sincronización encolada:', registrado);
           mostrarNotificacion(
-            registrado
-              ? 'Sincronización programada.'
-              : 'Sin conexión: se sincronizará al volver en línea.',
+            navigator.onLine
+              ? 'Enviando manifiesto al servidor…'
+              : 'Sin conexión: el manifiesto se enviará automáticamente al recuperar la señal.',
             'ok'
           );
         })
