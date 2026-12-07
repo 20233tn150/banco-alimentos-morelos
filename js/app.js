@@ -169,6 +169,14 @@ function actualizarSemaforoUI(semaforo) {
   semaforoTexto.textContent = 'Semáforo sanitario: ' + semaforo.estado + (semaforo.diasRestantes === null ? '' : ' · ' + semaforo.diasRestantes + ' días restantes');
 }
 
+function resetearSemaforoUI() {
+  const semaforoBox = document.getElementById('alerta-semaforo');
+  const semaforoDot = semaforoBox.querySelector('.semaforo-dot');
+  const semaforoTexto = semaforoBox.querySelector('.semaforo-texto');
+  semaforoDot.style.backgroundColor = '#94a3b8';
+  semaforoTexto.textContent = 'Semáforo sanitario: Pendiente';
+}
+
 // =========================================================================
 // RN-02, RN-03, RN-04: Captura de lote (semáforo, cadena de frío, pesos)
 // =========================================================================
@@ -302,6 +310,12 @@ function configurarCierreManifiesto() {
         const resultadoGps = document.getElementById('resultado-gps');
         resultadoGps.classList.add('hidden');
         resultadoGps.textContent = '';
+        const preview = document.getElementById('preview-evidencia');
+        preview.src = '';
+        preview.classList.add('hidden');
+        const contenedorVideo = document.getElementById('contenedor-video');
+        contenedorVideo.classList.add('hidden');
+        resetearSemaforoUI();
         return encolarSincronizacion();
       })
       .then(() => {
