@@ -1,7 +1,7 @@
 // Service Worker - BancoAlimentos Morelos
 // RESTRICCIÓN: Cero async/await. Solo Promises (.then / .catch).
 
-const CACHE_APP_SHELL = 'bam-shell-v4';
+const CACHE_APP_SHELL = 'bam-shell-v5';
 const CACHE_CATALOGOS = 'bam-catalogos-v1';
 const CACHE_MANIFIESTOS = 'bam-manifiestos-v1';
 
@@ -105,17 +105,23 @@ function networkFirstConFIFO(request) {
   return caches.open(CACHE_MANIFIESTOS).then((cache) => {
     return fetch(request)
       .then((networkResponse) => {
+        // Sin backend (p. ej. GitHub Pages) la API responde 404: se trata como fallo de red
+        if (!networkResponse.ok) throw new Error('API respondió ' + networkResponse.status);
         cache.put(request, networkResponse.clone()).then(() => aplicarFIFO(cache));
         return networkResponse;
       })
       .catch(() => {
-        const respuestaMock = new Response(JSON.stringify({ manifiestos: [] }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' }
+        // Fallback: última respuesta en caché; si no existe, mock vacío.
+        // Se guarda bajo la URL consultada para mantener el historial con FIFO de 30.
+        return cache.match(request, { ignoreSearch: true }).then((cacheada) => {
+          const respuesta = cacheada || new Response(JSON.stringify({ manifiestos: [] }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' }
+          });
+          return cache.put(request, respuesta.clone())
+            .then(() => aplicarFIFO(cache))
+            .then(() => respuesta);
         });
-        return cache.put(request, respuestaMock.clone())
-          .then(() => aplicarFIFO(cache))
-          .then(() => respuestaMock);
       });
   });
 }
